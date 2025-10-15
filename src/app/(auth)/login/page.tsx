@@ -24,7 +24,7 @@ export default function Login() {
           {/* Header */}
           <div className="text-center mb-6">
             <h1 className="text-2xl font-bold mb-1">Welcome back</h1>
-            <p className="text-sm text-neutral-400">Sign in to your account to continue test</p>
+            <p className="text-sm text-neutral-400">Sign in to your account to continue</p>
           </div>
 
           {/* Social Login */}
