@@ -7,7 +7,7 @@ import {
   Shield,
   Code,
 } from "lucide-react";
-import Nav from "@/components/Nav";
+import HomeNavigation from "@/components/HomeNav";
 
 export default function Home() {
   return (
@@ -30,7 +30,7 @@ export default function Home() {
       </div>
 
       {/* Navigation */}
-      <Nav />
+      <HomeNavigation />
 
       {/* Hero Section */}
       <section className="max-w-7xl mx-auto px-4 sm:px-6 pt-16 sm:pt-24 md:pt-32 pb-16 sm:pb-24 relative z-10">
