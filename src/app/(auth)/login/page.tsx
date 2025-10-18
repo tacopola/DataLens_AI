@@ -1,4 +1,4 @@
-import { ArrowRight, Github, Mail } from "lucide-react";
+import { ArrowRight, Mail } from "lucide-react";
 import Link from "next/link";
 import { signIn } from "@/lib/auth";
 
@@ -35,21 +35,6 @@ export default function Login() {
 
           {/* Social Login */}
           <div className="space-y-2 mb-5">
-            <form
-              action={async () => {
-                "use server";
-                await signIn("github", { redirectTo: "/dashboard" });
-              }}
-            >
-              <button
-                type="submit"
-                className="w-full flex items-center justify-center gap-2 px-4 py-2.5 border border-neutral-800 hover:border-neutral-600 transition rounded text-sm font-medium"
-              >
-                <Github className="w-4 h-4" />
-                Continue with GitHub
-              </button>
-            </form>
-
             <form
               action={async () => {
                 "use server";

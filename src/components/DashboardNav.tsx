@@ -1,10 +1,12 @@
 "use client";
 import { BarChart3, Bell, Search, UserCircle } from "lucide-react";
 import Link from "next/link";
+import Image from "next/image";
 import { useSession, signOut } from "next-auth/react";
 
 export default function DashboardNav() {
-  const { data: session } = useSession();
+  const { data: session, status } = useSession();
+  const isLoading = status === "loading";
 
   return (
     <nav className="border-b border-neutral-800 bg-[#0A0A0A]">
@@ -44,17 +46,34 @@ export default function DashboardNav() {
           </button>
 
           <div className="flex items-center gap-4">
-            {session ? (
+            {isLoading ? (
+              <div className="flex items-center gap-1 px-4 py-2">
+                <span
+                  className="w-1.5 h-1.5 bg-neutral-400 rounded-full animate-bounce"
+                  style={{ animationDelay: "0ms" }}
+                ></span>
+                <span
+                  className="w-1.5 h-1.5 bg-neutral-400 rounded-full animate-bounce"
+                  style={{ animationDelay: "150ms" }}
+                ></span>
+                <span
+                  className="w-1.5 h-1.5 bg-neutral-400 rounded-full animate-bounce"
+                  style={{ animationDelay: "300ms" }}
+                ></span>
+              </div>
+            ) : session ? (
               <div className="flex items-center gap-3">
                 <Link
                   href="/dashboard"
                   className="flex items-center gap-2 px-3 py-1.5 text-sm text-neutral-400 hover:text-white transition"
                 >
                   {session.user?.image ? (
-                    <img
+                    <Image
                       src={session.user.image}
                       alt={session.user.name || "Profile picture"}
-                      className="w-6 h-6 rounded-full border border-neutral-800"
+                      width={24}
+                      height={24}
+                      className="rounded-full border border-neutral-800"
                     />
                   ) : (
                     <UserCircle className="w-6 h-6" />

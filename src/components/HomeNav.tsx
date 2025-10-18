@@ -60,7 +60,7 @@ export default function Nav() {
                   Dashboard
                 </Link>
                 <button
-                  onClick={() => signOut({ callbackUrl: "/login" })}
+                  onClick={() => signOut({ callbackUrl: "/" })}
                   className="px-3 py-1.5 border border-neutral-800 hover:border-neutral-600 transition rounded text-sm"
                 >
                   Sign Out

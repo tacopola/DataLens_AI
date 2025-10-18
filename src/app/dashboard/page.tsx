@@ -1,3 +1,4 @@
+import DashboardNavigation from "@/components/DashboardNav";
 import {
   Upload,
   FileText,
@@ -13,8 +14,6 @@ import {
   FileSpreadsheet,
   X,
 } from "lucide-react";
-import DashboardNavigation from "@/components/DashboardNav";
-
 
 export default function DashboardPage() {
   return (
