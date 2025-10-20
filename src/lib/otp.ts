@@ -74,7 +74,7 @@ export async function createAndSendOtp(email: string) {
                 <tr>
                   <td style="padding: 16px 20px;">
                     <p style="margin: 0; color: #FCA5A5; font-size: 14px; line-height: 1.5;">
-                      <strong style="color: #EF4444;">⚠️ Security Notice:</strong> If you didn't request this code, please ignore this email or contact support if you're concerned about your account security.
+                      <strong style="color: #EF4444;">Security Notice:</strong> If you didn't request this code, please ignore this email or contact support if you're concerned about your account security.
                     </p>
                   </td>
                 </tr>
@@ -89,7 +89,7 @@ export async function createAndSendOtp(email: string) {
                 This code was sent to you as part of our security verification process.
               </p>
               <p style="margin: 8px 0 0; color: #404040; font-size: 12px;">
-                © ${new Date().getFullYear()} Your Company Name. All rights reserved.
+                © ${new Date().getFullYear()} DataLens AI. All rights reserved.
               </p>
             </td>
           </tr>

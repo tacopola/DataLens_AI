@@ -7,12 +7,11 @@ import {
   Shield,
   Code,
 } from "lucide-react";
-import HomeNavigation from "@/components/HomeNav";
+import HomeNavigation from "@/components/HomeNavigation";
 
 export default function Home() {
   return (
     <div className="min-h-screen bg-[#0A0A0A] text-white relative overflow-hidden">
-      {/* Geometric Background */}
       <div className="absolute inset-0 overflow-hidden pointer-events-none">
         <div
           className="absolute inset-0"

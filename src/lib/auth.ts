@@ -11,7 +11,7 @@ export const { handlers, signIn, signOut, auth } = NextAuth({
 
   session: {
     strategy: "jwt",
-    maxAge: 30 * 24 * 60 * 60, 
+    maxAge: 30 * 24 * 60 * 60,
   },
 
   providers: [
@@ -34,15 +34,10 @@ export const { handlers, signIn, signOut, auth } = NextAuth({
       try {
         const existingUser = await prisma.user.findUnique({
           where: { email: user.email },
+          select: { id: true, otpVerified: true },
         });
 
-        // New user send OTP
-        if (!existingUser) {
-          await createAndSendOtp(user.email);
-          return true;
-        }
-
-        if (!existingUser.otpVerified) {
+        if (!existingUser || !existingUser.otpVerified) {
           await createAndSendOtp(user.email);
         }
 
@@ -53,24 +48,28 @@ export const { handlers, signIn, signOut, auth } = NextAuth({
       }
     },
 
-    async jwt({ token, user, trigger, account }) {
-      // On initial sign-in or when user object is present
-      if (user?.email || account) {
+    async jwt({ token, user, trigger, session }) {
+      if (user?.email) {
         const dbUser = await prisma.user.findUnique({
-          where: { email: user?.email || (token.email as string) },
-          select: { otpVerified: true },
+          where: { email: user.email },
+          select: { id: true, otpVerified: true },
         });
 
+        token.id = dbUser?.id;
         token.otpVerified = dbUser?.otpVerified ?? false;
       }
 
-      // On update trigger, refresh the otpVerified status
-      if (trigger === "update" && token.email) {
-        const dbUser = await prisma.user.findUnique({
-          where: { email: token.email as string },
-          select: { otpVerified: true },
-        });
-        token.otpVerified = dbUser?.otpVerified ?? false;
+      // Handle manual session updates (after OTP verification)
+      if (trigger === "update") {
+        if (session?.otpVerified !== undefined) {
+          token.otpVerified = session.otpVerified;
+        } else if (token.email) {
+          const dbUser = await prisma.user.findUnique({
+            where: { email: token.email as string },
+            select: { otpVerified: true },
+          });
+          token.otpVerified = dbUser?.otpVerified ?? false;
+        }
       }
 
       return token;
@@ -79,11 +78,25 @@ export const { handlers, signIn, signOut, auth } = NextAuth({
     async session({ session, token }) {
       return {
         ...session,
+        user: {
+          ...session.user,
+          id: token.id as string,
+        },
         otpVerified: token.otpVerified as boolean,
       };
     },
 
     async redirect({ url, baseUrl }) {
+      const urlObj = new URL(url.startsWith("/") ? `${baseUrl}${url}` : url);
+
+      if (urlObj.pathname.startsWith("/dashboard")) {
+        return urlObj.toString();
+      }
+
+      if (urlObj.pathname === "/verify-otp") {
+        return urlObj.toString();
+      }
+
       if (url.startsWith("/")) return `${baseUrl}${url}`;
       if (url.startsWith(baseUrl)) return url;
       return baseUrl;

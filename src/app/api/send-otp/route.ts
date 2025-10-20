@@ -12,6 +12,7 @@ export async function POST(req: Request) {
       return NextResponse.json({ message: "Email required" }, { status: 400 });
 
     const existingUser = await prisma.user.findUnique({ where: { email } });
+    
     if (existingUser)
       return NextResponse.json({ message: "User already exists" }, { status: 400 });
 

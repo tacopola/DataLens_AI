@@ -7,33 +7,37 @@ export default auth(async (req) => {
 
   // Protect dashboard routes
   if (pathname.startsWith("/dashboard")) {
+    // not logged in
     if (!session) {
       return NextResponse.redirect(new URL("/login", req.url));
     }
 
-    // Check for temporary verification cookie first
-    const otpVerifiedCookie = req.cookies.get("otp-verified");
+    // Cast session to include otpVerified
+    const sessionWithOtp = session as typeof session & {
+      otpVerified?: boolean;
+    };
 
-    if (!otpVerifiedCookie) {
-      // Check session otpVerified status
-      const sessionWithOtp = session as typeof session & {
-        otpVerified?: boolean;
-      };
-
-      if (!sessionWithOtp.otpVerified && session.user?.email) {
-        return NextResponse.redirect(
-          new URL(
-            `/verify-otp?email=${encodeURIComponent(session.user.email)}`,
-            req.url
-          )
-        );
-      }
+    // Logged in but OTP not verified
+    if (!sessionWithOtp.otpVerified && session.user?.email) {
+      return NextResponse.redirect(
+        new URL(
+          `/verify-otp?email=${encodeURIComponent(session.user.email)}`,
+          req.url
+        )
+      );
     }
+  }
+
+  if (pathname === "/verify-otp") {
+    if (!session) {
+      return NextResponse.redirect(new URL("/login", req.url));
+    }
+    return NextResponse.next();
   }
 
   return NextResponse.next();
 });
 
 export const config = {
-  matcher: ["/dashboard/:path*"],
+  matcher: ["/dashboard/:path*", "/verify-otp"],
 };

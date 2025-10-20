@@ -9,22 +9,22 @@ export default function VerifyOtpPage() {
   const router = useRouter();
   const searchParams = useSearchParams();
   const email = searchParams.get("email");
-  const { data: session, update } = useSession();
+  const { update } = useSession();
 
   const [otp, setOtp] = useState(["", "", "", "", "", ""]);
   const [isLoading, setIsLoading] = useState(false);
   const [status, setStatus] = useState<"idle" | "success" | "error">("idle");
+  const [errorMessage, setErrorMessage] = useState("");
   const inputRefs = useRef<(HTMLInputElement | null)[]>([]);
 
   useEffect(() => {
     if (!email) {
       router.push("/login");
+      return;
     }
-  }, [email, router]);
 
-  useEffect(() => {
     inputRefs.current[0]?.focus();
-  }, []);
+  }, [email, router]);
 
   const handleChange = (index: number, value: string) => {
     if (value && !/^\d$/.test(value)) return;
@@ -37,7 +37,7 @@ export default function VerifyOtpPage() {
       inputRefs.current[index + 1]?.focus();
     }
 
-    //auto submit
+    //auto-submit when all 6 digits are entered
     if (index === 5 && value) {
       const fullOtp = newOtp.join("");
       if (fullOtp.length === 6) {
@@ -64,20 +64,25 @@ export default function VerifyOtpPage() {
     const newOtp = pastedData.split("").concat(Array(6).fill("")).slice(0, 6);
     setOtp(newOtp);
 
-    const lastFilledIndex = Math.min(pastedData.length, 5);
-    inputRefs.current[lastFilledIndex]?.focus();
-
+    //auto-submit if 6 digits pasted
     if (pastedData.length === 6) {
       handleVerify(pastedData);
+    } else {
+      const nextIndex = pastedData.length;
+      if (nextIndex < 6) {
+        inputRefs.current[nextIndex]?.focus();
+      }
     }
   };
 
   async function handleVerify(otpCode?: string) {
     const code = otpCode || otp.join("");
+
     if (!email || code.length !== 6) return;
 
     setIsLoading(true);
     setStatus("idle");
+    setErrorMessage("");
 
     try {
       const res = await fetch("/api/verify-otp", {
@@ -88,41 +93,38 @@ export default function VerifyOtpPage() {
 
       const data = await res.json();
 
-      if (res.ok) {
+      if (res.ok && data.success) {
         setStatus("success");
 
-        console.log("Session before update:", session);
-
-        // Update session to refresh JWT token
-        await update();
-
-        // Wait for session to update
+        //update the session with new otpVerified status
+        await update({ otpVerified: true });
         await new Promise((resolve) => setTimeout(resolve, 1000));
-        await update();
 
-        console.log("Redirecting to dashboard...");
-        router.replace("/dashboard");
+        router.push("/dashboard");
+        router.refresh();
       } else {
-        console.error(data);
         setStatus("error");
+        setErrorMessage(data.message || "Invalid or expired OTP");
         setOtp(["", "", "", "", "", ""]);
-        inputRefs.current[0]?.focus();
+        setTimeout(() => inputRefs.current[0]?.focus(), 100);
       }
     } catch (err) {
-      console.error(err);
+      console.error("Verification error:", err);
       setStatus("error");
+      setErrorMessage("An error occurred. Please try again.");
       setOtp(["", "", "", "", "", ""]);
-      inputRefs.current[0]?.focus();
+      setTimeout(() => inputRefs.current[0]?.focus(), 100);
     } finally {
       setIsLoading(false);
     }
   }
 
   async function handleResendOtp() {
-    if (!email) return;
+    if (!email || isLoading) return;
 
     setIsLoading(true);
     setStatus("idle");
+    setErrorMessage("");
 
     try {
       const res = await fetch("/api/send-otp", {
@@ -132,20 +134,24 @@ export default function VerifyOtpPage() {
       });
 
       if (res.ok) {
-        setStatus("idle");
         setOtp(["", "", "", "", "", ""]);
-        inputRefs.current[0]?.focus();
+        setTimeout(() => inputRefs.current[0]?.focus(), 100);
+        setStatus("success");
+        setTimeout(() => setStatus("idle"), 2000);
+      } else {
+        setStatus("error");
+        setErrorMessage("Failed to resend OTP. Please try again.");
       }
     } catch (err) {
-      console.error(err);
+      console.error("Resend error:", err);
+      setStatus("error");
+      setErrorMessage("Failed to resend OTP. Please try again.");
     } finally {
       setIsLoading(false);
     }
   }
 
-  if (!email) {
-    return null;
-  }
+  if (!email) return null;
 
   return (
     <div className="min-h-screen bg-[#0A0A0A] text-white flex items-center justify-center p-6">
@@ -175,6 +181,7 @@ export default function VerifyOtpPage() {
               />
             ))}
           </div>
+
           <button
             onClick={() => handleVerify()}
             disabled={isLoading || otp.join("").length !== 6}
@@ -204,16 +211,17 @@ export default function VerifyOtpPage() {
         {status === "success" && (
           <div className="mt-6 flex items-center justify-center gap-2 text-green-400 bg-green-950/30 border border-green-900/30 rounded-lg p-3">
             <CheckCircle className="w-5 h-5" />
-            <span>OTP verified! Redirecting...</span>
+            <span>Email Verified!</span>
           </div>
         )}
 
         {status === "error" && (
           <div className="mt-6 flex items-center justify-center gap-2 text-red-400 bg-red-950/30 border border-red-900/30 rounded-lg p-3">
             <XCircle className="w-5 h-5" />
-            <span>Invalid or expired OTP</span>
+            <span>{errorMessage || "Invalid or expired OTP"}</span>
           </div>
         )}
+
         <p className="mt-8 text-xs text-neutral-500">
           Didn&apos;t receive a code?{" "}
           <button
@@ -225,7 +233,6 @@ export default function VerifyOtpPage() {
           </button>
         </p>
 
-        {/* Helper Text */}
         <p className="mt-4 text-xs text-neutral-600">
           The code expires in 5 minutes
         </p>

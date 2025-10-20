@@ -1,15 +1,19 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
-import { cookies } from "next/headers";
 
 export async function POST(req: Request) {
   try {
     const { email, otp } = await req.json();
 
+    //validate input
     if (!email || !otp) {
-      return NextResponse.json({ message: "Missing fields" }, { status: 400 });
+      return NextResponse.json(
+        { message: "Email and OTP are required" },
+        { status: 400 }
+      );
     }
 
+    //check if otp is 6 digits
     if (!/^\d{6}$/.test(otp)) {
       return NextResponse.json(
         { message: "OTP must be 6 digits" },
@@ -17,6 +21,7 @@ export async function POST(req: Request) {
       );
     }
 
+    //find OTP record
     const record = await prisma.otp.findUnique({
       where: { email },
     });
@@ -28,38 +33,40 @@ export async function POST(req: Request) {
       );
     }
 
-    if (record.code !== otp) {
-      return NextResponse.json({ message: "Invalid OTP" }, { status: 400 });
-    }
-
+    //check if OTP is expired
     if (record.expiresAt < new Date()) {
-      return NextResponse.json({ message: "OTP has expired" }, { status: 400 });
+      await prisma.otp.delete({ where: { email } });
+      return NextResponse.json(
+        { message: "OTP has expired. Please request a new one." },
+        { status: 400 }
+      );
     }
 
-    // Mark user as verified
+    //verify OTP code
+    if (record.code !== otp) {
+      return NextResponse.json(
+        { message: "Invalid OTP code" },
+        { status: 400 }
+      );
+    }
+
+    //update user verification status
     await prisma.user.update({
       where: { email },
       data: { otpVerified: true },
     });
 
+    // Delete used OTP
     await prisma.otp.delete({ where: { email } });
 
-    const cookieStore = await cookies();
-    cookieStore.set("otp-verified", "true", {
-      httpOnly: true,
-      secure: process.env.NODE_ENV === "production",
-      sameSite: "lax",
-      maxAge: 60, 
-    });
-
     return NextResponse.json({
-      message: "OTP verified successfully",
       success: true,
+      message: "OTP verified successfully",
     });
   } catch (err) {
     console.error("OTP verification error:", err);
     return NextResponse.json(
-      { message: "Server error occurred" },
+      { message: "An error occurred during verification" },
       { status: 500 }
     );
   }
