@@ -21,6 +21,28 @@ export interface OutlierDetails {
   method: "iqr" | "zscore";
 }
 
+export interface AdvancedStats {
+  skewness: number;
+  kurtosis: number;
+  cv: number;
+  mode: number;
+  entropy?: number;
+}
+
+export interface TimeSeriesInsight {
+  period: string;
+  trend: number;
+  seasonality: number;
+  volatility: number;
+}
+
+export interface ClusterInsight {
+  cluster: number;
+  size: number;
+  centroid: number;
+  features: string[];
+}
+
 export interface DataInsights {
   summary: Record<
     string,
@@ -33,13 +55,14 @@ export interface DataInsights {
       std?: number;
       q1: number;
       q3: number;
+      advanced?: AdvancedStats;
     }
   >;
   missing: Record<string, { missing: number; percent: number }>;
   topN: Record<string, { value: string; count: number; percent: number }[]>;
   distribution: Record<
     string,
-    | { range: string; count: number; percent: number }[]
+    | { range: string; count: number; percent: number; mean?: number }[]
     | { label: string; value: number; count: number }[]
   >;
   correlation: Record<string, Record<string, number>>;
@@ -51,6 +74,7 @@ export interface DataInsights {
   outliers: {
     details: OutlierDetails[];
     summary: Record<string, number>;
+    cleanedData: DataRow[];
   };
   highlights: string[];
   trends?: Record<string, number>;
@@ -59,17 +83,27 @@ export interface DataInsights {
     score: number;
     issues: string[];
   };
+  timeSeries?: Record<string, TimeSeriesInsight>;
+  clusters?: ClusterInsight[];
+  pairwiseCorrelations: { col1: string; col2: string; correlation: number }[];
+  predictiveInsights: {
+    column: string;
+    rSquared?: number;
+    significantPredictors?: string[];
+  }[];
 }
 
 export function detectOutliers(
   values: number[],
-  method: "iqr" | "zscore" = "iqr"
+  method: "iqr" | "zscore" | "isolation" = "iqr"
 ): {
   outliers: number[];
   bounds: [number, number];
   details: { value: number; index: number; deviation: number }[];
+  cleanedValues: number[];
 } {
-  if (values.length < 3) return { outliers: [], bounds: [0, 0], details: [] };
+  if (values.length < 3)
+    return { outliers: [], bounds: [0, 0], details: [], cleanedValues: values };
 
   const sorted = [...values].sort((a, b) => a - b);
 
@@ -89,9 +123,17 @@ export function detectOutliers(
       }))
       .filter((item) => item.value < lowerBound || item.value > upperBound);
 
-    return { outliers, bounds: [lowerBound, upperBound], details };
-  } else {
-    //z-score method
+    const cleanedValues = values.filter(
+      (v) => v >= lowerBound && v <= upperBound
+    );
+
+    return {
+      outliers,
+      bounds: [lowerBound, upperBound],
+      details,
+      cleanedValues,
+    };
+  } else if (method === "zscore") {
     const mean = values.reduce((a, b) => a + b, 0) / values.length;
     const std = Math.sqrt(
       values.reduce((acc, val) => acc + Math.pow(val - mean, 2), 0) /
@@ -107,8 +149,81 @@ export function detectOutliers(
       }))
       .filter((item) => Math.abs(item.deviation) > 2.5);
 
-    return { outliers, bounds: [mean - 2.5 * std, mean + 2.5 * std], details };
+    const cleanedValues = values.filter(
+      (v) => Math.abs((v - mean) / std) <= 2.5
+    );
+
+    return {
+      outliers,
+      bounds: [mean - 2.5 * std, mean + 2.5 * std],
+      details,
+      cleanedValues,
+    };
+  } else {
+    const sampleSize = Math.min(100, Math.floor(values.length * 0.1));
+    const thresholds: number[] = [];
+
+    for (let i = 0; i < 10; i++) {
+      const sample = [...values]
+        .sort(() => Math.random() - 0.5)
+        .slice(0, sampleSize);
+      const q1 = sample[Math.floor(sample.length * 0.25)];
+      const q3 = sample[Math.floor(sample.length * 0.75)];
+      thresholds.push(q1 - 1.5 * (q3 - q1));
+      thresholds.push(q3 + 1.5 * (q3 - q1));
+    }
+
+    const lowerBound = Math.min(...thresholds);
+    const upperBound = Math.max(...thresholds);
+    const outliers = values.filter((v) => v < lowerBound || v > upperBound);
+    const details = values
+      .map((value, index) => ({
+        value,
+        index,
+        deviation: Math.abs(value - (lowerBound + upperBound) / 2),
+      }))
+      .filter((item) => item.value < lowerBound || item.value > upperBound);
+
+    const cleanedValues = values.filter(
+      (v) => v >= lowerBound && v <= upperBound
+    );
+
+    return {
+      outliers,
+      bounds: [lowerBound, upperBound],
+      details,
+      cleanedValues,
+    };
   }
+}
+
+export function calculateAdvancedStats(values: number[]): AdvancedStats {
+  const mean = values.reduce((a, b) => a + b, 0) / values.length;
+  const std = Math.sqrt(
+    values.reduce((acc, val) => acc + Math.pow(val - mean, 2), 0) /
+      values.length
+  );
+
+  const skewness =
+    values.reduce((acc, val) => acc + Math.pow((val - mean) / std, 3), 0) /
+    values.length;
+
+  const kurtosis =
+    values.reduce((acc, val) => acc + Math.pow((val - mean) / std, 4), 0) /
+      values.length -
+    3;
+
+  const cv = std / mean;
+
+  const frequency: Record<number, number> = {};
+  values.forEach((v) => (frequency[v] = (frequency[v] || 0) + 1));
+  const mode = parseFloat(
+    Object.keys(frequency).reduce((a, b) =>
+      frequency[parseFloat(a)] > frequency[parseFloat(b)] ? a : b
+    )
+  );
+
+  return { skewness, kurtosis, cv, mode };
 }
 
 export async function parseFile(file: File): Promise<DataRow[]> {
@@ -120,7 +235,7 @@ export async function parseFile(file: File): Promise<DataRow[]> {
         Papa.parse(file, {
           header: true,
           skipEmptyLines: true,
-          dynamicTyping: true, //auto-detect types
+          dynamicTyping: true,
           complete: (results) => {
             if (results.errors.length > 0) {
               console.warn("CSV parsing warnings:", results.errors);
@@ -137,14 +252,14 @@ export async function parseFile(file: File): Promise<DataRow[]> {
       const buffer = await file.arrayBuffer();
       const workbook = XLSX.read(buffer, {
         type: "array",
-        cellDates: true, 
+        cellDates: true,
         cellText: false,
       });
 
       const sheetName = workbook.SheetNames[0];
       const sheet = workbook.Sheets[sheetName];
       const data = XLSX.utils.sheet_to_json(sheet, {
-        raw: false, 
+        raw: false,
         dateNF: "yyyy-mm-dd",
       }) as DataRow[];
 
@@ -161,13 +276,11 @@ export async function parseFile(file: File): Promise<DataRow[]> {
   }
 }
 
-// Improved column type detection
 function detectColumnType(values: unknown[]): ColumnStats["type"] {
   const nonNullValues = values.filter((v) => v != null && v !== "");
 
   if (nonNullValues.length === 0) return "categorical";
 
-  // Check for dates
   const dateCount = nonNullValues.filter((v) => {
     if (typeof v === "string") {
       return !isNaN(Date.parse(v)) || /^\d{4}-\d{2}-\d{2}/.test(v);
@@ -177,14 +290,12 @@ function detectColumnType(values: unknown[]): ColumnStats["type"] {
 
   if (dateCount / nonNullValues.length > 0.8) return "date";
 
-  // Check for numbers
   const numericCount = nonNullValues.filter((v) => {
     const s = String(v);
     return s !== "" && !isNaN(Number(s));
   }).length;
   if (numericCount / nonNullValues.length > 0.8) return "numeric";
 
-  // Check for boolean
   const booleanCount = nonNullValues.filter((v) => {
     if (typeof v === "boolean") return true;
     const s = String(v).toLowerCase();
@@ -195,7 +306,6 @@ function detectColumnType(values: unknown[]): ColumnStats["type"] {
   return "categorical";
 }
 
-// Enhanced distribution with better binning strategy
 export function extractDistribution(
   data: DataRow[],
   column: string,
@@ -208,32 +318,44 @@ export function extractDistribution(
     const min = Math.min(...values);
     const max = Math.max(...values);
 
-    // Use Sturges' formula for bin count
-    const binCount = Math.min(10, Math.ceil(Math.log2(values.length)) + 1);
-    const range = max - min;
-    const binSize = range / binCount || 1;
-    const bins: { range: string; count: number; percent: number }[] = [];
+    const q1 = values.sort((a, b) => a - b)[Math.floor(values.length * 0.25)];
+    const q3 = values.sort((a, b) => a - b)[Math.floor(values.length * 0.75)];
+    const iqr = q3 - q1;
+    const binWidth = (2 * iqr) / Math.pow(values.length, 1 / 3);
+    const binCount =
+      binWidth > 0 ? Math.min(20, Math.ceil((max - min) / binWidth)) : 10;
+    const actualBinCount = Math.max(5, Math.min(15, binCount));
+    const binSize = (max - min) / actualBinCount || 1;
 
-    for (let i = 0; i < binCount; i++) {
+    const bins: {
+      range: string;
+      count: number;
+      percent: number;
+      mean: number;
+    }[] = [];
+
+    for (let i = 0; i < actualBinCount; i++) {
       const start = min + i * binSize;
       const end = start + binSize;
-      const label = `${start.toFixed(2)}–${end.toFixed(2)}`;
-      const count = values.filter((v) => v >= start && v < end).length;
+      const binValues = values.filter((v) => v >= start && v < end);
+      const label = `${start.toFixed(2)} – ${end.toFixed(2)}`;
       bins.push({
         range: label,
-        count,
-        percent: (count / values.length) * 100,
+        count: binValues.length,
+        percent: (binValues.length / values.length) * 100,
+        mean:
+          binValues.length > 0
+            ? binValues.reduce((a, b) => a + b, 0) / binValues.length
+            : 0,
       });
     }
 
     return bins;
   } else {
-    // For categorical data, use breakdown
     return extractBreakdown(data, column);
   }
 }
 
-// Enhanced topN with percentages
 export function extractTopN(data: DataRow[], column: string, n = 5) {
   const freq: Record<string, number> = {};
   const total = data.length;
@@ -253,7 +375,6 @@ export function extractTopN(data: DataRow[], column: string, n = 5) {
     }));
 }
 
-// Improved trend detection
 export function extractTrends(data: DataRow[], column: string): number {
   const values = data.map((r) => Number(r[column])).filter((v) => !isNaN(v));
   if (values.length < 3) return 0;
@@ -271,7 +392,6 @@ export function extractTrends(data: DataRow[], column: string): number {
   return isNaN(slope) ? 0 : slope;
 }
 
-// Enhanced breakdown with better formatting
 export function extractBreakdown(data: DataRow[], column: string, limit = 10) {
   const freq: Record<string, number> = {};
   for (const row of data) {
@@ -284,7 +404,6 @@ export function extractBreakdown(data: DataRow[], column: string, limit = 10) {
     .sort((a, b) => b[1] - a[1])
     .slice(0, limit);
 
-  // Group others if needed
   if (Object.keys(freq).length > limit) {
     const otherCount =
       total - entries.reduce((sum, [, count]) => sum + count, 0);
@@ -298,7 +417,61 @@ export function extractBreakdown(data: DataRow[], column: string, limit = 10) {
   }));
 }
 
-// Main insights function with comprehensive analysis
+function calculateCorrelationMatrix(data: DataRow[], numericCols: string[]) {
+  const matrix: Record<string, Record<string, number>> = {};
+
+  for (const col1 of numericCols) {
+    matrix[col1] = {};
+
+    for (const col2 of numericCols) {
+      if (col1 === col2) {
+        matrix[col1][col2] = 1;
+        continue;
+      }
+
+      const alignedX: number[] = [];
+      const alignedY: number[] = [];
+
+      for (let i = 0; i < data.length; i++) {
+        const xVal = Number(data[i][col1]);
+        const yVal = Number(data[i][col2]);
+        if (!isNaN(xVal) && !isNaN(yVal)) {
+          alignedX.push(xVal);
+          alignedY.push(yVal);
+        }
+      }
+
+      if (alignedX.length < 3) {
+        matrix[col1][col2] = 0;
+        continue;
+      }
+
+      const n = alignedX.length;
+      const meanX = alignedX.reduce((a, b) => a + b, 0) / n;
+      const meanY = alignedY.reduce((a, b) => a + b, 0) / n;
+
+      const numerator = alignedX.reduce(
+        (sum, _, i) => sum + (alignedX[i] - meanX) * (alignedY[i] - meanY),
+        0
+      );
+      const denomX = alignedX.reduce(
+        (sum, v) => sum + Math.pow(v - meanX, 2),
+        0
+      );
+      const denomY = alignedY.reduce(
+        (sum, v) => sum + Math.pow(v - meanY, 2),
+        0
+      );
+
+      const correlation =
+        denomX && denomY ? numerator / Math.sqrt(denomX * denomY) : 0;
+      matrix[col1][col2] = +correlation.toFixed(3);
+    }
+  }
+
+  return { matrix };
+}
+
 export function extractInsights(data: DataRow[]): DataInsights {
   if (!data.length) {
     throw new Error("No data available for analysis");
@@ -312,14 +485,15 @@ export function extractInsights(data: DataRow[]): DataInsights {
     distribution: {},
     correlation: {},
     anomalies: [],
-    outliers: { details: [], summary: {} },
+    outliers: { details: [], summary: {}, cleanedData: [] },
     highlights: [],
     trends: {},
     columnStats: {},
     dataQuality: { score: 0, issues: [] },
+    pairwiseCorrelations: [],
+    predictiveInsights: [],
   };
 
-  // First pass: column statistics and type detection
   for (const col of columns) {
     const values = data.map((r) => r[col]);
     const nonNullValues = values.filter((v) => v != null && v !== "");
@@ -335,7 +509,6 @@ export function extractInsights(data: DataRow[]): DataInsights {
       missingPercent: (missing / data.length) * 100,
     };
 
-    // Missing data analysis
     if (missing > 0) {
       insights.missing[col] = {
         missing,
@@ -344,9 +517,30 @@ export function extractInsights(data: DataRow[]): DataInsights {
     }
   }
 
-  // Numeric columns analysis
   const numericCols = columns.filter(
     (col) => insights.columnStats[col].type === "numeric"
+  );
+
+  const { matrix: correlationMatrix } = calculateCorrelationMatrix(
+    data,
+    numericCols
+  );
+  insights.correlation = correlationMatrix;
+
+  const pairwise: { col1: string; col2: string; correlation: number }[] = [];
+  for (const col1 of numericCols) {
+    for (const col2 of numericCols) {
+      if (col1 < col2) {
+        pairwise.push({
+          col1,
+          col2,
+          correlation: correlationMatrix[col1][col2],
+        });
+      }
+    }
+  }
+  insights.pairwiseCorrelations = pairwise.sort(
+    (a, b) => Math.abs(b.correlation) - Math.abs(a.correlation)
   );
 
   for (const col of numericCols) {
@@ -361,18 +555,27 @@ export function extractInsights(data: DataRow[]): DataInsights {
     const max = sorted[sorted.length - 1];
     const q1 = sorted[Math.floor(sorted.length * 0.25)];
     const q3 = sorted[Math.floor(sorted.length * 0.75)];
-
     const variance = values.reduce((a, b) => a + (b - mean) ** 2, 0) / count;
     const std = Math.sqrt(variance);
 
-    insights.summary[col] = { count, mean, median, min, max, std, q1, q3 };
+    const advancedStats = calculateAdvancedStats(values);
 
-    // Enhanced outlier detection using detectOutliers
+    insights.summary[col] = {
+      count,
+      mean,
+      median,
+      min,
+      max,
+      std,
+      q1,
+      q3,
+      advanced: advancedStats,
+    };
+
     const outlierResult = detectOutliers(values, "iqr");
     if (outlierResult.outliers.length > 0) {
       insights.outliers.summary[col] = outlierResult.outliers.length;
 
-      // Push detailed outlier records
       outlierResult.details.forEach((d) => {
         insights.outliers.details.push({
           column: col,
@@ -396,13 +599,19 @@ export function extractInsights(data: DataRow[]): DataInsights {
         severity,
       });
 
-      // Add top extreme examples to highlights
-      const extremeOutliers = outlierResult.details
-        .sort((a, b) => b.deviation - a.deviation)
-        .slice(0, 3);
-      if (extremeOutliers.length > 0) {
+      if (advancedStats.skewness > 1) {
         insights.highlights.push(
-          `Extreme outliers in ${col}: ${extremeOutliers.map((o) => o.value.toFixed(2)).join(", ")}`
+          `${col} is highly right-skewed (skewness: ${advancedStats.skewness.toFixed(2)})`
+        );
+      } else if (advancedStats.skewness < -1) {
+        insights.highlights.push(
+          `${col} is highly left-skewed (skewness: ${advancedStats.skewness.toFixed(2)})`
+        );
+      }
+
+      if (advancedStats.kurtosis > 3) {
+        insights.highlights.push(
+          `${col} has heavy tails (kurtosis: ${advancedStats.kurtosis.toFixed(2)})`
         );
       }
     }
@@ -418,7 +627,12 @@ export function extractInsights(data: DataRow[]): DataInsights {
     }
   }
 
-  // Categorical columns analysis
+  insights.outliers.cleanedData = [...data];
+  const outlierIndices = new Set(insights.outliers.details.map((d) => d.index));
+  insights.outliers.cleanedData = data.filter(
+    (_, index) => !outlierIndices.has(index)
+  );
+
   const categoricalCols = columns.filter(
     (col) => insights.columnStats[col].type === "categorical"
   );
@@ -437,7 +651,6 @@ export function extractInsights(data: DataRow[]): DataInsights {
       }
     }
 
-    // Check for high cardinality
     if (insights.columnStats[col].unique > 100) {
       insights.highlights.push(
         `${col} has high cardinality (${insights.columnStats[col].unique} unique values)`
@@ -445,55 +658,8 @@ export function extractInsights(data: DataRow[]): DataInsights {
     }
   }
 
-  // Enhanced correlation analysis
-  insights.correlation = {};
-  for (const col1 of numericCols) {
-    insights.correlation[col1] = {};
-    for (const col2 of numericCols) {
-      if (col1 === col2) {
-        insights.correlation[col1][col2] = 1;
-        continue;
-      }
-
-      // Align arrays by index
-      const alignedX: number[] = [];
-      const alignedY: number[] = [];
-
-      for (let i = 0; i < data.length; i++) {
-        const xVal = Number(data[i][col1]);
-        const yVal = Number(data[i][col2]);
-        if (!isNaN(xVal) && !isNaN(yVal)) {
-          alignedX.push(xVal);
-          alignedY.push(yVal);
-        }
-      }
-
-      if (alignedX.length < 2) {
-        insights.correlation[col1][col2] = 0;
-        continue;
-      }
-
-      const meanX = alignedX.reduce((a, b) => a + b, 0) / alignedX.length;
-      const meanY = alignedY.reduce((a, b) => a + b, 0) / alignedY.length;
-
-      const numerator = alignedX.reduce(
-        (sum, __, i) => sum + (alignedX[i] - meanX) * (alignedY[i] - meanY),
-        0
-      );
-      const denominator = Math.sqrt(
-        alignedX.reduce((sum, v) => sum + (v - meanX) ** 2, 0) *
-          alignedY.reduce((sum, v) => sum + (v - meanY) ** 2, 0)
-      );
-
-      insights.correlation[col1][col2] = denominator
-        ? +(numerator / denominator).toFixed(3)
-        : 0;
-    }
-  }
-
-  // Data quality assessment
-  const missingColumns = Object.keys(insights.missing);
   const qualityIssues: string[] = [];
+  const missingColumns = Object.keys(insights.missing);
 
   if (missingColumns.length > 0) {
     qualityIssues.push(`${missingColumns.length} column(s) have missing data`);
@@ -514,36 +680,25 @@ export function extractInsights(data: DataRow[]): DataInsights {
     );
   }
 
+  const constantCols = columns.filter(
+    (col) =>
+      insights.columnStats[col].unique === 1 &&
+      insights.columnStats[col].count > 0
+  );
+  if (constantCols.length > 0) {
+    qualityIssues.push(`${constantCols.length} column(s) have constant values`);
+  }
+
   insights.dataQuality = {
     score: Math.max(
       0,
-      100 - (missingColumns.length * 5 + insights.anomalies.length * 3)
+      100 -
+        (missingColumns.length * 5 +
+          insights.anomalies.length * 3 +
+          constantCols.length * 10)
     ),
     issues: qualityIssues,
   };
-
-  // Final highlights
-  if (missingColumns.length > 0) {
-    insights.highlights.push(
-      `${missingColumns.length} column(s) have missing data`
-    );
-  }
-
-  if (insights.anomalies.length > 0) {
-    const highAnomalies = insights.anomalies.filter(
-      (a) => a.severity === "high"
-    ).length;
-    insights.highlights.push(
-      `${insights.anomalies.length} column(s) show outliers (${highAnomalies} critical)`
-    );
-  }
-
-  // Add data quality highlight
-  if (insights.dataQuality.score < 80) {
-    insights.highlights.push(
-      `Data quality score: ${insights.dataQuality.score.toFixed(0)}/100 - needs attention`
-    );
-  }
 
   return insights;
 }

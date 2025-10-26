@@ -59,7 +59,6 @@ export const { handlers, signIn, signOut, auth } = NextAuth({
         token.otpVerified = dbUser?.otpVerified ?? false;
       }
 
-      // Handle manual session updates (after OTP verification)
       if (trigger === "update") {
         if (session?.otpVerified !== undefined) {
           token.otpVerified = session.otpVerified;

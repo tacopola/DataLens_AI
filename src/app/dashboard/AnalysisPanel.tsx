@@ -1,22 +1,26 @@
 "use client";
-import { useState, useRef, useMemo } from "react";
+import { useState, useRef, useMemo, useEffect } from "react";
+import { toast } from "sonner";
 import {
   Upload,
-  Download,
-  Sparkles,
-  TrendingUp,
-  AlertCircle,
+  Sparkle,
+  TrendUp,
+  WarningCircle,
   CheckCircle,
   Lightbulb,
   Target,
   Clock,
-  FileSpreadsheet,
+  FileText,
   X,
-  BarChart3,
-  LineChart,
-  Filter,
-  Table
-} from "lucide-react";
+  ChartBar,
+  ChartLine,
+  Funnel,
+  Table,
+  Calculator,
+  FloppyDisk,
+  FolderOpen,
+  Spinner,
+} from "phosphor-react";
 import {
   BarChart,
   Bar,
@@ -43,6 +47,7 @@ type DistributionNumericItem = {
   range: string;
   count: number;
   percent: number;
+  mean?: number;
 };
 type DistributionCategoricalItem = {
   label: string;
@@ -51,7 +56,6 @@ type DistributionCategoricalItem = {
 };
 type DistributionItem = DistributionNumericItem | DistributionCategoricalItem;
 
-// Enhanced color palette
 const COLORS = [
   "#3b82f6",
   "#ef4444",
@@ -76,7 +80,6 @@ const CHART_COLORS = {
   normal: "#3b82f6",
 };
 
-// Custom tooltip components
 type TooltipEntry = {
   name?: string;
   value?: number | string;
@@ -141,7 +144,6 @@ const OutlierTooltip = ({
   return null;
 };
 
-// Type for breakdown data
 interface BreakdownItem {
   name: string;
   value: number;
@@ -151,7 +153,40 @@ interface BreakdownItem {
 
 type BreakdownView = "chart" | "table";
 
-export default function AnalysisPanel() {
+interface SavedAnalysis {
+  id: string;
+  name: string;
+  description: string;
+  createdAt: string;
+  updatedAt: string;
+  metadata?: {
+    fileName?: string;
+    rows?: number;
+    columns?: number;
+    dataQualityScore?: number;
+  };
+  data?: DataRow[];
+  insights?: DataInsights;
+  aiSummary?: string;
+}
+
+interface AnalysisPanelProps {
+  onAnalysisSaved?: () => void;
+  showSavedAnalyses?: boolean;
+  onShowSavedAnalysesChange?: (show: boolean) => void;
+  savedAnalyses?: SavedAnalysis[];
+  onLoadAnalysis?: (analysisId: string) => void;
+  loadedAnalysis?: SavedAnalysis | null;
+}
+
+export default function AnalysisPanel({
+  onAnalysisSaved,
+  showSavedAnalyses,
+  onShowSavedAnalysesChange,
+  savedAnalyses = [],
+  onLoadAnalysis,
+  loadedAnalysis,
+}: AnalysisPanelProps) {
   const [file, setFile] = useState<File | null>(null);
   const [isProcessing, setIsProcessing] = useState(false);
   const [progress, setProgress] = useState(0);
@@ -162,9 +197,71 @@ export default function AnalysisPanel() {
   const [selectedColumn, setSelectedColumn] = useState<string>("");
   const [showOutliers, setShowOutliers] = useState(true);
   const [breakdownView, setBreakdownView] = useState<BreakdownView>("chart");
+  const [isSaving, setIsSaving] = useState(false);
+  const [isLoadingAnalysis, setIsLoadingAnalysis] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
 
-  // Enhanced AI summary generation
+  useEffect(() => {
+    if (loadedAnalysis) {
+      console.log("Loading analysis:", loadedAnalysis);
+      setIsProcessing(true);
+      setProgress(100);
+
+      try {
+        // Extract the actual data structure
+        const analysisInsights = loadedAnalysis.data?.insights || null;
+        const analysisSummary = loadedAnalysis.data?.aiSummary || "";
+
+        if (!analysisInsights) {
+          throw new Error("No insights found in the loaded analysis");
+        }
+
+        // Set the insights and summary
+        setInsights(analysisInsights);
+        setAiSummary(analysisSummary);
+
+        // Set the first column as selected
+        if (analysisInsights.columnStats) {
+          const firstColumn = Object.keys(analysisInsights.columnStats)[0];
+          if (firstColumn) {
+            setSelectedColumn(firstColumn);
+          }
+        }
+
+        setData([]);
+
+        setIsProcessing(false);
+        setError("");
+      } catch (error) {
+        console.error("Error loading analysis:", error);
+        setError(
+          error instanceof Error
+            ? error.message
+            : "Failed to load analysis data"
+        );
+        setIsProcessing(false);
+      }
+    }
+  }, [loadedAnalysis]);
+
+  const showSuccessToast = (message: string) => {
+    toast.success(message, {
+      icon: <CheckCircle weight="fill" className="text-green-400" />,
+    });
+  };
+
+  const showErrorToast = (message: string) => {
+    toast.error(message, {
+      icon: <WarningCircle weight="fill" className="text-red-400" />,
+    });
+  };
+
+  const showLoadingToast = (message: string) => {
+    return toast.loading(message, {
+      icon: <Spinner className="animate-spin text-blue-400" />,
+    });
+  };
+
   const generateAISummary = async (
     parsedData: DataRow[],
     generatedInsights: DataInsights
@@ -216,7 +313,6 @@ Provide a professional summary highlighting:
     }
   };
 
-  // Handle file upload
   const handleFileUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const uploadedFile = e.target.files?.[0];
     if (!uploadedFile) return;
@@ -243,7 +339,6 @@ Provide a professional summary highlighting:
       const generatedInsights = extractInsights(parsedData);
       setInsights(generatedInsights);
 
-      // Set default selected column
       const firstColumn = Object.keys(parsedData[0] || {})[0];
       setSelectedColumn(firstColumn);
 
@@ -253,7 +348,10 @@ Provide a professional summary highlighting:
 
       setProgress(100);
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Failed to process file");
+      const errorMessage =
+        err instanceof Error ? err.message : "Failed to process file";
+      setError(errorMessage);
+      showErrorToast(errorMessage);
       console.error("Processing error:", err);
     } finally {
       setIsProcessing(false);
@@ -271,7 +369,230 @@ Provide a professional summary highlighting:
     if (fileInputRef.current) fileInputRef.current.value = "";
   };
 
-  // Enhanced data normalization for UI with useMemo for performance
+  // Save analysis functionality
+  const handleSaveAnalysis = async () => {
+    if (!insights || !aiSummary) {
+      setError("No analysis data to save");
+      showErrorToast("No analysis data to save");
+      return;
+    }
+
+    const loadingToast = showLoadingToast("Saving analysis...");
+    setIsSaving(true);
+
+    try {
+      const analysisName = `Analysis_${file?.name || "dataset"}_${new Date().toLocaleDateString()}`;
+
+      const response = await fetch("/api/analysis/save", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({
+          name: analysisName,
+          description: `Analysis of ${file?.name} with ${data.length} rows`,
+          insights,
+          aiSummary,
+          metadata: {
+            fileName: file?.name,
+            rows: data.length,
+            columns: data[0] ? Object.keys(data[0]).length : 0,
+            dataQualityScore: insights.dataQuality.score,
+          },
+        }),
+      });
+
+      const result = await response.json();
+
+      if (!response.ok) {
+        throw new Error(result.error || "Failed to save analysis");
+      }
+
+      setError("");
+
+      // Call the parent callback to refresh the analyses list
+      if (onAnalysisSaved) {
+        onAnalysisSaved();
+      }
+
+      toast.dismiss(loadingToast);
+      showSuccessToast("Analysis saved successfully!");
+    } catch (err) {
+      const errorMessage =
+        err instanceof Error ? err.message : "Failed to save analysis";
+      setError(errorMessage);
+      toast.dismiss(loadingToast);
+      showErrorToast(errorMessage);
+    } finally {
+      setIsSaving(false);
+    }
+  };
+
+  // Load specific analysis
+  const handleLoadAnalysis = async (analysisId: string) => {
+    if (!onLoadAnalysis) return;
+
+    setIsLoadingAnalysis(true);
+    const loadingToast = showLoadingToast("Loading analysis...");
+
+    try {
+      await onLoadAnalysis(analysisId);
+      toast.dismiss(loadingToast);
+    } catch (err) {
+      const errorMessage =
+        err instanceof Error ? err.message : "Failed to load analysis";
+      setError(errorMessage);
+      toast.dismiss(loadingToast);
+      showErrorToast(errorMessage);
+    } finally {
+      setIsLoadingAnalysis(false);
+    }
+  };
+
+  // Format time ago for display
+  const formatTimeAgo = (dateString: string) => {
+    const date = new Date(dateString);
+    const now = new Date();
+    const diffInSeconds = Math.floor((now.getTime() - date.getTime()) / 1000);
+
+    if (diffInSeconds < 60) return "Just now";
+    if (diffInSeconds < 3600)
+      return `${Math.floor(diffInSeconds / 60)} min ago`;
+    if (diffInSeconds < 86400)
+      return `${Math.floor(diffInSeconds / 3600)} hour${Math.floor(diffInSeconds / 3600) > 1 ? "s" : ""} ago`;
+    if (diffInSeconds < 2592000)
+      return `${Math.floor(diffInSeconds / 86400)} day${Math.floor(diffInSeconds / 86400) > 1 ? "s" : ""} ago`;
+    return `${Math.floor(diffInSeconds / 2592000)} month${Math.floor(diffInSeconds / 2592000) > 1 ? "s" : ""} ago`;
+  };
+
+  // Saved Analyses Modal Component
+  const SavedAnalysesModal = () => {
+    if (!showSavedAnalyses) return null;
+
+    return (
+      <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4">
+        <div className="bg-neutral-900 border border-neutral-800 rounded-lg w-full max-w-2xl max-h-[80vh] overflow-hidden">
+          <div className="flex items-center justify-between p-6 border-b border-neutral-800">
+            <div>
+              <h3 className="text-lg font-semibold">Saved Analyses</h3>
+              <p className="text-sm text-neutral-400 mt-1">
+                {savedAnalyses.length} analysis
+                {savedAnalyses.length !== 1 ? "es" : ""} saved
+              </p>
+            </div>
+            <button
+              onClick={() =>
+                onShowSavedAnalysesChange && onShowSavedAnalysesChange(false)
+              }
+              className="p-2 hover:bg-neutral-800 rounded-lg transition"
+            >
+              <X size={16} />
+            </button>
+          </div>
+
+          <div className="p-6 overflow-y-auto max-h-[60vh]">
+            {savedAnalyses.length === 0 ? (
+              <div className="text-center py-8 text-neutral-400">
+                <FolderOpen size={48} className="mx-auto mb-4 opacity-50" />
+                <p className="text-sm mb-2">No saved analyses yet</p>
+                <p className="text-xs text-neutral-500">
+                  Upload a file and save your first analysis to see it here
+                </p>
+              </div>
+            ) : (
+              <div className="space-y-3">
+                {savedAnalyses.map((analysis) => (
+                  <div
+                    key={analysis.id}
+                    className="border border-neutral-800 rounded-lg p-4 hover:border-neutral-700 transition cursor-pointer group"
+                    onClick={() => handleLoadAnalysis(analysis.id)}
+                  >
+                    <div className="flex items-start justify-between">
+                      <div className="flex-1">
+                        <div className="flex items-center gap-2 mb-1">
+                          <FileText
+                            size={16}
+                            className="text-neutral-400 group-hover:text-blue-400 transition"
+                          />
+                          <h4 className="font-semibold text-white group-hover:text-blue-400 transition">
+                            {analysis.name}
+                          </h4>
+                        </div>
+                        <p className="text-sm text-neutral-400 mb-2 line-clamp-2">
+                          {analysis.description}
+                        </p>
+                        <div className="flex items-center gap-4 text-xs text-neutral-500">
+                          <span>
+                            Created:{" "}
+                            {new Date(analysis.createdAt).toLocaleDateString()}
+                          </span>
+                          <span>
+                            Updated: {formatTimeAgo(analysis.updatedAt)}
+                          </span>
+                        </div>
+                        {analysis.metadata && (
+                          <div className="flex items-center gap-3 mt-2">
+                            <span className="text-xs bg-neutral-800 px-2 py-1 rounded">
+                              {analysis.metadata.rows?.toLocaleString()} rows
+                            </span>
+                            <span className="text-xs bg-neutral-800 px-2 py-1 rounded">
+                              {analysis.metadata.columns} columns
+                            </span>
+                            {analysis.metadata.dataQualityScore && (
+                              <span
+                                className={`text-xs px-2 py-1 rounded ${
+                                  analysis.metadata.dataQualityScore >= 80
+                                    ? "bg-green-500/20 text-green-400"
+                                    : analysis.metadata.dataQualityScore >= 60
+                                      ? "bg-yellow-500/20 text-yellow-400"
+                                      : "bg-red-500/20 text-red-400"
+                                }`}
+                              >
+                                Quality: {analysis.metadata.dataQualityScore}%
+                              </span>
+                            )}
+                          </div>
+                        )}
+                      </div>
+                      <CheckCircle
+                        size={20}
+                        className="text-green-500 ml-4 flex-shrink-0 opacity-0 group-hover:opacity-100 transition"
+                      />
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+
+          <div className="flex justify-between items-center p-6 border-t border-neutral-800">
+            <div className="text-sm text-neutral-400">
+              Click on any analysis to load it
+            </div>
+            <div className="flex gap-2">
+              <button
+                onClick={() => onAnalysisSaved && onAnalysisSaved()}
+                className="px-4 py-2 bg-neutral-800 hover:bg-neutral-700 rounded-lg transition text-sm"
+                disabled={isLoadingAnalysis}
+              >
+                {isLoadingAnalysis ? "Loading..." : "Refresh"}
+              </button>
+              <button
+                onClick={() =>
+                  onShowSavedAnalysesChange && onShowSavedAnalysesChange(false)
+                }
+                className="px-4 py-2 bg-neutral-800 hover:bg-neutral-700 rounded-lg transition text-sm"
+              >
+                Close
+              </button>
+            </div>
+          </div>
+        </div>
+      </div>
+    );
+  };
+
+  // Rest of your existing functions (getAvailableColumns, renderAdvancedStats, etc.) remain the same...
   const getAvailableColumns = useMemo(() => {
     return insights ? Object.keys(insights.columnStats || {}) : [];
   }, [insights]);
@@ -280,7 +601,6 @@ Provide a professional summary highlighting:
     return insights?.columnStats?.[col]?.type || "categorical";
   };
 
-  // Enhanced chart data preparation with useMemo
   const getTopNData = useMemo(() => {
     const col = selectedColumn;
     if (!insights?.topN?.[col]) return [];
@@ -314,7 +634,7 @@ Provide a professional summary highlighting:
     if (!insights?.distribution?.[col]) return [];
 
     return (insights.distribution[col] as DistributionItem[])
-      .slice(0, 20) // Limit to 20 items for better performance
+      .slice(0, 20)
       .map((item, index) => ({
         name: "label" in item ? item.label : item.range,
         value: "value" in item ? item.value : item.percent || 0,
@@ -341,7 +661,6 @@ Provide a professional summary highlighting:
       .filter((trend) => trend.slope > 0.01);
   }, [insights]);
 
-  // Optimized outlier data with sampling for large datasets
   const getOutlierData = useMemo(() => {
     const col = selectedColumn;
     if (!insights?.outliers?.details) return [];
@@ -350,7 +669,6 @@ Provide a professional summary highlighting:
       (o) => o.column === col
     );
 
-    // Sample outliers if there are too many for performance
     if (columnOutliers.length > 1000) {
       return columnOutliers
         .sort((a, b) => Math.abs(b.deviation) - Math.abs(a.deviation))
@@ -360,12 +678,10 @@ Provide a professional summary highlighting:
     return columnOutliers;
   }, [insights, selectedColumn]);
 
-  // Optimized data with outliers for scatter plot
   const getDataWithOutliers = useMemo(() => {
     const col = selectedColumn;
     if (!data.length) return [];
 
-    // Sample data for large datasets to improve performance
     const sampleSize = Math.min(2000, data.length);
     const sampleStep = Math.ceil(data.length / sampleSize);
 
@@ -387,6 +703,220 @@ Provide a professional summary highlighting:
     }));
   }, [data, selectedColumn, getOutlierData]);
 
+  // All your existing render functions (renderAdvancedStats, renderCorrelationHeatmap, etc.) go here...
+  // They remain exactly the same as in your original code...
+
+  const renderAdvancedStats = () => {
+    if (!insights?.summary[selectedColumn]?.advanced) return null;
+
+    const stats = insights.summary[selectedColumn].advanced!;
+
+    return (
+      <div className="border border-neutral-800 rounded-lg p-6 bg-neutral-950">
+        <div className="flex items-center justify-between mb-6">
+          <div>
+            <h3 className="font-semibold mb-1">
+              Advanced Statistics - {selectedColumn}
+            </h3>
+            <p className="text-xs text-neutral-500">
+              Statistical measures for deeper insights
+            </p>
+          </div>
+          <Calculator size={16} className="text-neutral-400" />
+        </div>
+
+        <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
+          <div className="text-center p-3 bg-neutral-800 rounded-lg">
+            <div className="text-blue-400 text-sm font-semibold">Skewness</div>
+            <div
+              className={`text-lg font-bold ${
+                Math.abs(stats.skewness) > 1
+                  ? "text-orange-400"
+                  : "text-green-400"
+              }`}
+            >
+              {stats.skewness.toFixed(3)}
+            </div>
+            <div className="text-xs text-neutral-400 mt-1">
+              {Math.abs(stats.skewness) > 1 ? "Highly skewed" : "Near normal"}
+            </div>
+          </div>
+
+          <div className="text-center p-3 bg-neutral-800 rounded-lg">
+            <div className="text-blue-400 text-sm font-semibold">Kurtosis</div>
+            <div
+              className={`text-lg font-bold ${
+                stats.kurtosis > 3 ? "text-orange-400" : "text-green-400"
+              }`}
+            >
+              {stats.kurtosis.toFixed(3)}
+            </div>
+            <div className="text-xs text-neutral-400 mt-1">
+              {stats.kurtosis > 3 ? "Heavy tails" : "Normal tails"}
+            </div>
+          </div>
+
+          <div className="text-center p-3 bg-neutral-800 rounded-lg">
+            <div className="text-blue-400 text-sm font-semibold">CV</div>
+            <div
+              className={`text-lg font-bold ${
+                stats.cv > 1 ? "text-orange-400" : "text-green-400"
+              }`}
+            >
+              {stats.cv.toFixed(3)}
+            </div>
+            <div className="text-xs text-neutral-400 mt-1">
+              {stats.cv > 1 ? "High variance" : "Stable"}
+            </div>
+          </div>
+
+          <div className="text-center p-3 bg-neutral-800 rounded-lg">
+            <div className="text-blue-400 text-sm font-semibold">Mode</div>
+            <div className="text-lg font-bold text-purple-400">
+              {stats.mode.toFixed(2)}
+            </div>
+            <div className="text-xs text-neutral-400 mt-1">Most frequent</div>
+          </div>
+        </div>
+      </div>
+    );
+  };
+
+  const renderCorrelationHeatmap = () => {
+    if (!insights?.pairwiseCorrelations?.length) return null;
+
+    const topCorrelations = insights.pairwiseCorrelations.slice(0, 10);
+
+    return (
+      <div className="border border-neutral-800 rounded-lg p-6 bg-neutral-950">
+        <div className="flex items-center justify-between mb-6">
+          <div>
+            <h3 className="font-semibold mb-1">Top Correlations</h3>
+            <p className="text-xs text-neutral-500">
+              Strongest relationships between numeric variables
+            </p>
+          </div>
+          <Target size={16} className="text-neutral-400" />
+        </div>
+
+        <div className="space-y-3">
+          {topCorrelations.map((corr, index) => (
+            <div
+              key={index}
+              className="flex items-center justify-between p-3 bg-neutral-800 rounded-lg"
+            >
+              <div className="flex-1">
+                <div className="text-sm font-medium text-neutral-300">
+                  {corr.col1} ↔ {corr.col2}
+                </div>
+                <div className="text-xs text-neutral-500">
+                  Correlation: {corr.correlation.toFixed(3)}
+                </div>
+              </div>
+              <div
+                className={`px-3 py-1 rounded-full text-xs font-medium ${
+                  Math.abs(corr.correlation) > 0.7
+                    ? "bg-green-500/20 text-green-400"
+                    : Math.abs(corr.correlation) > 0.5
+                      ? "bg-yellow-500/20 text-yellow-400"
+                      : Math.abs(corr.correlation) > 0.3
+                        ? "bg-blue-500/20 text-blue-400"
+                        : "bg-neutral-500/20 text-neutral-400"
+                }`}
+              >
+                {Math.abs(corr.correlation) > 0.7
+                  ? "Strong"
+                  : Math.abs(corr.correlation) > 0.5
+                    ? "Moderate"
+                    : Math.abs(corr.correlation) > 0.3
+                      ? "Weak"
+                      : "Very Weak"}
+              </div>
+            </div>
+          ))}
+        </div>
+      </div>
+    );
+  };
+
+  const renderDataQualityDetails = () => {
+    if (!insights?.dataQuality) return null;
+
+    return (
+      <div className="border border-neutral-800 rounded-lg p-6 bg-neutral-950">
+        <div className="flex items-center justify-between mb-6">
+          <div>
+            <h3 className="font-semibold mb-1">Data Quality Metrics</h3>
+            <p className="text-xs text-neutral-500">
+              Comprehensive assessment of dataset health
+            </p>
+          </div>
+          <div className="flex items-center gap-2">
+            <div
+              className={`w-3 h-3 rounded-full ${
+                insights.dataQuality.score >= 80
+                  ? "bg-green-500"
+                  : insights.dataQuality.score >= 60
+                    ? "bg-yellow-500"
+                    : "bg-red-500"
+              }`}
+            />
+            <span className="text-sm font-medium">
+              {insights.dataQuality.score}/100
+            </span>
+          </div>
+        </div>
+
+        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+          <div className="p-4 bg-neutral-800 rounded-lg">
+            <div className="text-sm text-neutral-400 mb-2">Completeness</div>
+            <div className="text-2xl font-bold text-green-400">
+              {(
+                ((data.length -
+                  Object.values(insights.missing).reduce(
+                    (sum, m) => sum + m.missing,
+                    0
+                  )) /
+                  data.length) *
+                100
+              ).toFixed(1)}
+              %
+            </div>
+            <div className="text-xs text-neutral-500 mt-1">Valid records</div>
+          </div>
+
+          <div className="p-4 bg-neutral-800 rounded-lg">
+            <div className="text-sm text-neutral-400 mb-2">Uniqueness</div>
+            <div className="text-2xl font-bold text-blue-400">
+              {
+                Object.values(insights.columnStats).filter(
+                  (s) => s.unique / s.count > 0.9
+                ).length
+              }
+            </div>
+            <div className="text-xs text-neutral-500 mt-1">
+              High-cardinality columns
+            </div>
+          </div>
+
+          <div className="p-4 bg-neutral-800 rounded-lg">
+            <div className="text-sm text-neutral-400 mb-2">Consistency</div>
+            <div className="text-2xl font-bold text-purple-400">
+              {
+                Object.values(insights.columnStats).filter(
+                  (s) => s.missing === 0
+                ).length
+              }
+            </div>
+            <div className="text-xs text-neutral-500 mt-1">
+              Complete columns
+            </div>
+          </div>
+        </div>
+      </div>
+    );
+  };
+
   const renderBreakdownBarChart = () => {
     const breakdownData = getBreakdownData;
     if (breakdownData.length === 0) return null;
@@ -404,7 +934,7 @@ Provide a professional summary highlighting:
               Horizontal bar chart (sorted by percentage)
             </p>
           </div>
-          <BarChart3 className="w-4 h-4 text-neutral-400" />
+          <ChartBar size={16} className="text-neutral-400" />
         </div>
         <ResponsiveContainer
           width="100%"
@@ -462,7 +992,6 @@ Provide a professional summary highlighting:
           </BarChart>
         </ResponsiveContainer>
 
-        {/* Summary */}
         <div className="mt-4 grid grid-cols-3 gap-4 text-xs">
           <div className="text-center p-2 bg-neutral-800 rounded">
             <div className="text-green-400 font-semibold">
@@ -487,12 +1016,10 @@ Provide a professional summary highlighting:
     );
   };
 
-  
   const renderBreakdownTable = () => {
     const breakdownData = getBreakdownData;
     if (breakdownData.length === 0) return null;
 
-   
     const sortedData = [...breakdownData].sort((a, b) => b.value - a.value);
     const totalCount = sortedData.reduce((sum, item) => sum + item.count, 0);
 
@@ -507,7 +1034,7 @@ Provide a professional summary highlighting:
               Complete category distribution with counts and percentages
             </p>
           </div>
-          <Table className="w-4 h-4 text-neutral-400" />
+          <Table size={16} className="text-neutral-400" />
         </div>
 
         <div className="overflow-x-auto">
@@ -597,7 +1124,6 @@ Provide a professional summary highlighting:
           </table>
         </div>
 
-        {/* Summary statistics */}
         <div className="mt-4 grid grid-cols-4 gap-4 text-xs">
           <div className="text-center p-2 bg-neutral-800 rounded">
             <div className="text-green-400 font-semibold">
@@ -658,7 +1184,7 @@ Provide a professional summary highlighting:
                     : "text-neutral-400 hover:text-white"
                 }`}
               >
-                <BarChart3 className="w-3 h-3" />
+                <ChartBar size={12} />
                 Chart
               </button>
               <button
@@ -669,7 +1195,7 @@ Provide a professional summary highlighting:
                     : "text-neutral-400 hover:text-white"
                 }`}
               >
-                <Table className="w-3 h-3" />
+                <Table size={12} />
                 Table
               </button>
             </div>
@@ -709,7 +1235,7 @@ Provide a professional summary highlighting:
             </p>
           </div>
           <div className="flex items-center gap-2">
-            <BarChart3 className="w-4 h-4 text-neutral-400" />
+            <ChartBar size={16} className="text-neutral-400" />
             <select
               value={selectedColumn}
               onChange={(e) => setSelectedColumn(e.target.value)}
@@ -754,11 +1280,10 @@ Provide a professional summary highlighting:
           </BarChart>
         </ResponsiveContainer>
 
-        {/* Outlier information section */}
         {hasOutliers && (
           <div className="mt-4 p-3 bg-red-500/10 border border-red-500/20 rounded-lg">
             <div className="flex items-center gap-2 mb-2">
-              <AlertCircle className="w-4 h-4 text-red-400" />
+              <WarningCircle size={16} className="text-red-400" />
               <h4 className="text-sm font-semibold text-red-400">
                 Outlier Analysis
               </h4>
@@ -806,7 +1331,7 @@ Provide a professional summary highlighting:
             </p>
           </div>
           <div className="flex items-center gap-2">
-            <Filter className="w-4 h-4 text-neutral-400" />
+            <Funnel size={16} className="text-neutral-400" />
             <label className="flex items-center gap-1 text-xs text-neutral-400">
               <input
                 type="checkbox"
@@ -864,7 +1389,6 @@ Provide a professional summary highlighting:
           </ScatterChart>
         </ResponsiveContainer>
 
-        {/* Outlier statistics */}
         {outlierData.length > 0 && (
           <div className="mt-4 grid grid-cols-3 gap-4 text-xs">
             <div className="text-center p-2 bg-neutral-800 rounded">
@@ -906,7 +1430,7 @@ Provide a professional summary highlighting:
               Most frequent values with percentages
             </p>
           </div>
-          <BarChart3 className="w-4 h-4 text-neutral-400" />
+          <ChartBar size={16} className="text-neutral-400" />
         </div>
         <div className="space-y-3">
           {topNData.map((item, i) => {
@@ -950,7 +1474,6 @@ Provide a professional summary highlighting:
           })}
         </div>
 
-        {/* Legend */}
         <div className="mt-4 pt-4 border-t border-neutral-800">
           <div className="flex items-center justify-between text-xs text-neutral-400">
             <span>Category</span>
@@ -974,7 +1497,7 @@ Provide a professional summary highlighting:
               Slope magnitude across numeric columns
             </p>
           </div>
-          <LineChart className="w-4 h-4 text-neutral-400" />
+          <ChartLine size={16} className="text-neutral-400" />
         </div>
         <ResponsiveContainer width="100%" height={300}>
           <BarChart data={trendData}>
@@ -1017,7 +1540,6 @@ Provide a professional summary highlighting:
     );
   };
 
-  // Outlier details table
   const renderOutlierTable = () => {
     const outliers = insights?.outliers?.details || [];
     const columnOutliers = outliers.filter((o) => o.column === selectedColumn);
@@ -1035,7 +1557,7 @@ Provide a professional summary highlighting:
               Specific outlier values and their positions in the dataset
             </p>
           </div>
-          <AlertCircle className="w-5 h-5 text-red-400" />
+          <WarningCircle size={20} className="text-red-400" />
         </div>
 
         <div className="overflow-x-auto">
@@ -1106,66 +1628,114 @@ Provide a professional summary highlighting:
     <div className="min-h-screen bg-neutral-950 text-white">
       <div className="flex h-screen">
         <main className="flex-1 p-6 lg:p-8 overflow-y-auto">
-          {/* Header with Upload */}
-          <div className="mb-8">
-            <h1 className="text-3xl font-bold mb-2">
-              Advanced Data Analysis Dashboard
-            </h1>
-            <p className="text-neutral-400 mb-6">
-              Upload your data file to generate comprehensive AI-powered
-              insights and visualizations
-            </p>
+          {/* Upload Box - Show when no file is uploaded and no analysis is loaded */}
+          {!file && !loadedAnalysis && (
+            <div className="mb-8">
+              <h1 className="text-3xl font-bold mb-2">
+                Advanced Data Analysis Dashboard
+              </h1>
+              <p className="text-neutral-400 mb-6">
+                Upload your data file to generate comprehensive AI-powered
+                insights and visualizations
+              </p>
 
-            {/* Upload Area */}
-            <div className="border-2 border-dashed border-neutral-800 rounded-lg p-12 text-center hover:border-neutral-700 transition bg-neutral-950">
-              <div className="flex flex-col items-center">
-                <div className="w-16 h-16 bg-neutral-900 rounded-full flex items-center justify-center mb-4">
-                  <Upload className="w-8 h-8 text-neutral-400" />
-                </div>
-                <h3 className="text-lg font-semibold mb-2">
-                  Upload your data file
-                </h3>
-                <p className="text-sm text-neutral-400 mb-4">
-                  Supports CSV, XLSX, XLS files up to 100MB
-                </p>
-                <div className="flex items-center gap-3">
-                  <input
-                    ref={fileInputRef}
-                    type="file"
-                    accept=".csv,.xlsx,.xls"
-                    onChange={handleFileUpload}
-                    className="hidden"
-                  />
-                  <button
-                    onClick={() => fileInputRef.current?.click()}
-                    className="px-6 py-2 bg-neutral-50 text-black hover:bg-white rounded-lg transition text-sm font-medium"
-                  >
-                    Choose File
-                  </button>
-                  <span className="text-sm text-neutral-500">
-                    or drag and drop
-                  </span>
+              <div className="border-2 border-dashed border-neutral-800 rounded-lg p-12 text-center hover:border-neutral-700 transition bg-neutral-950">
+                <div className="flex flex-col items-center">
+                  <div className="w-16 h-16 bg-neutral-900 rounded-full flex items-center justify-center mb-4">
+                    <Upload size={32} className="text-neutral-400" />
+                  </div>
+                  <h3 className="text-lg font-semibold mb-2">
+                    Upload your data file
+                  </h3>
+                  <p className="text-sm text-neutral-400 mb-4">
+                    Supports CSV, XLSX, XLS files up to 100MB
+                  </p>
+                  <div className="flex items-center gap-3">
+                    <input
+                      ref={fileInputRef}
+                      type="file"
+                      accept=".csv,.xlsx,.xls"
+                      onChange={handleFileUpload}
+                      className="hidden"
+                    />
+                    <button
+                      onClick={() => fileInputRef.current?.click()}
+                      className="px-6 py-2 bg-neutral-50 text-black hover:bg-white rounded-lg transition text-sm font-medium"
+                    >
+                      Choose File
+                    </button>
+                    <span className="text-sm text-neutral-500">
+                      or drag and drop
+                    </span>
+                  </div>
                 </div>
               </div>
             </div>
-          </div>
+          )}
 
-          {/* Error Message */}
+          {/* File Info Section - Show when there's a file OR a loaded analysis */}
+          {(file || loadedAnalysis) && (
+            <div className="border border-neutral-800 rounded-lg p-6 bg-neutral-950 mb-8">
+              <div className="flex items-center justify-between mb-4">
+                <div className="flex items-center gap-3">
+                  <FileText size={20} className="text-neutral-400" />
+                  <div>
+                    <h3 className="font-semibold">
+                      {loadedAnalysis ? loadedAnalysis.name : file?.name}
+                    </h3>
+                    <p className="text-xs text-neutral-500">
+                      {file
+                        ? `${(file.size / (1024 * 1024)).toFixed(2)} MB • `
+                        : ""}
+                      {loadedAnalysis
+                        ? `${loadedAnalysis.data?.metadata.rows.toLocaleString()} rows • ${loadedAnalysis.data?.metadata.columns} columns`
+                        : `${data.length.toLocaleString()} rows • ${data[0] ? Object.keys(data[0]).length : 0} columns`}
+                      {loadedAnalysis && " • Loaded Analysis"}
+                    </p>
+                  </div>
+                </div>
+
+              </div>
+              <div className="flex items-center gap-2 mb-2">
+                {isProcessing ? (
+                  <>
+                    <Clock size={16} className="text-blue-500 animate-spin" />
+                    <span className="text-sm text-blue-500 font-medium">
+                      Processing... ({progress}%)
+                    </span>
+                  </>
+                ) : progress === 100 || loadedAnalysis ? (
+                  <>
+                    <CheckCircle size={16} className="text-green-500" />
+                    <span className="text-sm text-green-500 font-medium">
+                      {loadedAnalysis ? "Analysis Loaded" : "Analysis Complete"}
+                    </span>
+                  </>
+                ) : null}
+              </div>
+              <div className="h-1 bg-neutral-900 rounded-full overflow-hidden">
+                <div
+                  className="h-full bg-green-500 rounded-full transition-all duration-300"
+                  style={{ width: `${progress}%` }}
+                ></div>
+              </div>
+            </div>
+          )}
+
           {error && (
             <div className="border border-red-500/50 bg-red-500/10 rounded-lg p-4 mb-8">
               <div className="flex items-center gap-2">
-                <AlertCircle className="w-5 h-5 text-red-500" />
+                <WarningCircle size={20} className="text-red-500" />
                 <span className="text-red-400">{error}</span>
               </div>
             </div>
           )}
 
-          {/* Current Analysis Status */}
           {file && (
             <div className="border border-neutral-800 rounded-lg p-6 bg-neutral-950 mb-8">
               <div className="flex items-center justify-between mb-4">
                 <div className="flex items-center gap-3">
-                  <FileSpreadsheet className="w-5 h-5 text-neutral-400" />
+                  <FileText size={20} className="text-neutral-400" />
                   <div>
                     <h3 className="font-semibold">{file.name}</h3>
                     <p className="text-xs text-neutral-500">
@@ -1179,20 +1749,20 @@ Provide a professional summary highlighting:
                   onClick={clearFile}
                   className="p-2 hover:bg-neutral-900 rounded-lg transition"
                 >
-                  <X className="w-4 h-4" />
+                  <X size={16} />
                 </button>
               </div>
               <div className="flex items-center gap-2 mb-2">
                 {isProcessing ? (
                   <>
-                    <Clock className="w-4 h-4 text-blue-500 animate-spin" />
+                    <Clock size={16} className="text-blue-500 animate-spin" />
                     <span className="text-sm text-blue-500 font-medium">
                       Processing... ({progress}%)
                     </span>
                   </>
                 ) : progress === 100 ? (
                   <>
-                    <CheckCircle className="w-4 h-4 text-green-500" />
+                    <CheckCircle size={16} className="text-green-500" />
                     <span className="text-sm text-green-500 font-medium">
                       Analysis Complete
                     </span>
@@ -1208,11 +1778,10 @@ Provide a professional summary highlighting:
             </div>
           )}
 
-          {/* AI Summary Card */}
           {aiSummary && (
             <div className="border border-neutral-800 rounded-lg p-6 bg-neutral-950 mb-8">
               <div className="flex items-center gap-2 mb-4">
-                <Sparkles className="w-5 h-5" />
+                <Sparkle size={20} />
                 <h2 className="text-xl font-bold">AI-Generated Summary</h2>
               </div>
               <p className="text-neutral-300 leading-relaxed">{aiSummary}</p>
@@ -1221,13 +1790,19 @@ Provide a professional summary highlighting:
                   <div>
                     <p className="text-xs text-neutral-500 mb-1">Total Rows</p>
                     <p className="text-2xl font-bold text-green-500">
-                      {data.length.toLocaleString()}
+                      {loadedAnalysis
+                        ? loadedAnalysis.data?.metadata.rows.toLocaleString()
+                        : data.length.toLocaleString()}
                     </p>
                   </div>
                   <div>
                     <p className="text-xs text-neutral-500 mb-1">Columns</p>
                     <p className="text-2xl font-bold">
-                      {data.length > 0 ? Object.keys(data[0]).length : 0}
+                      {loadedAnalysis
+                        ? loadedAnalysis.data?.metadata.columns
+                        : data.length > 0
+                          ? Object.keys(data[0]).length
+                          : 0}
                     </p>
                   </div>
                   <div>
@@ -1238,14 +1813,22 @@ Provide a professional summary highlighting:
                       className="text-2xl font-bold"
                       style={{
                         color:
-                          insights.dataQuality.score >= 80
+                          (loadedAnalysis
+                            ? loadedAnalysis.data?.metadata.dataQualityScore
+                            : insights.dataQuality.score) >= 80
                             ? "#10b981"
-                            : insights.dataQuality.score >= 60
+                            : (loadedAnalysis
+                                  ? loadedAnalysis.data?.metadata
+                                      .dataQualityScore
+                                  : insights.dataQuality.score) >= 60
                               ? "#f59e0b"
                               : "#ef4444",
                       }}
                     >
-                      {insights.dataQuality.score.toFixed(0)}/100
+                      {loadedAnalysis
+                        ? loadedAnalysis.data?.metadata.dataQualityScore
+                        : insights.dataQuality.score.toFixed(0)}
+                      /100
                     </p>
                   </div>
                   <div>
@@ -1259,16 +1842,14 @@ Provide a professional summary highlighting:
             </div>
           )}
 
-          {/* Key Insights */}
           {insights && (
             <div className="mb-8">
               <h2 className="text-xl font-bold mb-4">Key Insights</h2>
               <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-                {/* Data Quality */}
                 <div className="border border-neutral-800 rounded-lg p-5 bg-neutral-950">
                   <div className="flex items-start gap-3">
                     <div className="w-10 h-10 bg-blue-500/10 rounded-lg flex items-center justify-center flex-shrink-0">
-                      <CheckCircle className="w-5 h-5 text-blue-500" />
+                      <CheckCircle size={20} className="text-blue-500" />
                     </div>
                     <div className="flex-1">
                       <h4 className="font-semibold mb-1">Data Quality</h4>
@@ -1284,11 +1865,10 @@ Provide a professional summary highlighting:
                   </div>
                 </div>
 
-                {/* Column Overview */}
                 <div className="border border-neutral-800 rounded-lg p-5 bg-neutral-950">
                   <div className="flex items-start gap-3">
                     <div className="w-10 h-10 bg-green-500/10 rounded-lg flex items-center justify-center flex-shrink-0">
-                      <BarChart3 className="w-5 h-5 text-green-500" />
+                      <ChartBar size={20} className="text-green-500" />
                     </div>
                     <div className="flex-1">
                       <h4 className="font-semibold mb-1">Columns Analyzed</h4>
@@ -1313,12 +1893,11 @@ Provide a professional summary highlighting:
                   </div>
                 </div>
 
-                {/* Outliers Summary */}
                 {insights.outliers && insights.outliers.details.length > 0 && (
                   <div className="border border-neutral-800 rounded-lg p-5 bg-neutral-950">
                     <div className="flex items-start gap-3">
                       <div className="w-10 h-10 bg-red-500/10 rounded-lg flex items-center justify-center flex-shrink-0">
-                        <AlertCircle className="w-5 h-5 text-red-500" />
+                        <WarningCircle size={20} className="text-red-500" />
                       </div>
                       <div className="flex-1">
                         <h4 className="font-semibold mb-1">
@@ -1337,12 +1916,11 @@ Provide a professional summary highlighting:
                   </div>
                 )}
 
-                {/* Missing Data */}
                 {Object.keys(insights.missing).length > 0 && (
                   <div className="border border-neutral-800 rounded-lg p-5 bg-neutral-950">
                     <div className="flex items-start gap-3">
                       <div className="w-10 h-10 bg-yellow-500/10 rounded-lg flex items-center justify-center flex-shrink-0">
-                        <AlertCircle className="w-5 h-5 text-yellow-500" />
+                        <WarningCircle size={20} className="text-yellow-500" />
                       </div>
                       <div className="flex-1">
                         <h4 className="font-semibold mb-1">Missing Data</h4>
@@ -1358,12 +1936,11 @@ Provide a professional summary highlighting:
                   </div>
                 )}
 
-                {/* Trends */}
                 {getTrendData.length > 0 && (
                   <div className="border border-neutral-800 rounded-lg p-5 bg-neutral-950">
                     <div className="flex items-start gap-3">
                       <div className="w-10 h-10 bg-purple-500/10 rounded-lg flex items-center justify-center flex-shrink-0">
-                        <TrendingUp className="w-5 h-5 text-purple-500" />
+                        <TrendUp size={20} className="text-purple-500" />
                       </div>
                       <div className="flex-1">
                         <h4 className="font-semibold mb-1">Trend Patterns</h4>
@@ -1383,13 +1960,12 @@ Provide a professional summary highlighting:
                   </div>
                 )}
 
-                {/* Correlation */}
                 {insights.correlation &&
                   Object.keys(insights.correlation).length > 0 && (
                     <div className="border border-neutral-800 rounded-lg p-5 bg-neutral-950">
                       <div className="flex items-start gap-3">
                         <div className="w-10 h-10 bg-indigo-500/10 rounded-lg flex items-center justify-center flex-shrink-0">
-                          <Target className="w-5 h-5 text-indigo-500" />
+                          <Target size={20} className="text-indigo-500" />
                         </div>
                         <div className="flex-1">
                           <h4 className="font-semibold mb-1">Correlations</h4>
@@ -1407,11 +1983,10 @@ Provide a professional summary highlighting:
             </div>
           )}
 
-          {/* Visualizations */}
           {insights && selectedColumn && (
             <div className="mb-8">
               <div className="flex items-center justify-between mb-4">
-                <h2 className="text-xl font-bold">Data Visualizations</h2>
+                <h2 className="text-xl font-bold">Enhanced Analysis</h2>
                 <div className="flex items-center gap-2">
                   <select
                     value={selectedColumn}
@@ -1424,9 +1999,15 @@ Provide a professional summary highlighting:
                       </option>
                     ))}
                   </select>
-                  <button className="flex items-center gap-2 px-4 py-2 border border-neutral-800 hover:border-neutral-700 rounded-lg transition text-sm">
-                    <Download className="w-4 h-4" />
-                    Export
+
+                  {/* Save/Load Buttons */}
+                  <button
+                    onClick={handleSaveAnalysis}
+                    disabled={isSaving || !insights}
+                    className="flex items-center gap-2 px-4 py-2 border border-neutral-800 hover:border-neutral-700 rounded-lg transition text-sm disabled:opacity-50 disabled:cursor-not-allowed"
+                  >
+                    <FloppyDisk size={16} />
+                    {isSaving ? "Saving..." : "Save Analysis"}
                   </button>
                 </div>
               </div>
@@ -1434,22 +2015,22 @@ Provide a professional summary highlighting:
               <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
                 {renderDistributionChart()}
                 {renderTopNChart()}
-                {renderBreakdown()}{" "}
-                {/* Now includes both chart and table views */}
+                {renderBreakdown()}
                 {renderOutlierScatterPlot()}
+                {renderAdvancedStats()}
+                {renderCorrelationHeatmap()}
                 {renderTrendChart()}
+                {renderDataQualityDetails()}
               </div>
 
-              {/* Outlier Details Table */}
               {renderOutlierTable()}
             </div>
           )}
 
-          {/* Data Quality Details */}
           {insights && insights.dataQuality.issues.length > 0 && (
             <div className="border border-neutral-800 rounded-lg p-6 bg-neutral-950 mb-8">
-              <div className="flex items-center gap-2 mb-6">
-                <AlertCircle className="w-5 h-5 text-yellow-500" />
+              <div className="flex items-center gap=2 mb-6">
+                <WarningCircle size={20} className="text-yellow-500" />
                 <h2 className="text-xl font-bold">Data Quality Assessment</h2>
               </div>
               <div className="space-y-3">
@@ -1458,7 +2039,10 @@ Provide a professional summary highlighting:
                     key={index}
                     className="flex items-center gap-3 p-3 bg-neutral-900 rounded-lg"
                   >
-                    <AlertCircle className="w-4 h-4 text-yellow-500 flex-shrink-0" />
+                    <WarningCircle
+                      size={16}
+                      className="text-yellow-500 flex-shrink-0"
+                    />
                     <span className="text-sm text-neutral-300">{issue}</span>
                   </div>
                 ))}
@@ -1466,11 +2050,10 @@ Provide a professional summary highlighting:
             </div>
           )}
 
-          {/* AI Recommendations */}
           {insights && (
             <div className="border border-neutral-800 rounded-lg p-6 bg-neutral-950">
               <div className="flex items-center gap-2 mb-6">
-                <Lightbulb className="w-5 h-5 text-yellow-500" />
+                <Lightbulb size={20} className="text-yellow-500" />
                 <h2 className="text-xl font-bold">AI Recommendations</h2>
               </div>
               <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
@@ -1478,7 +2061,7 @@ Provide a professional summary highlighting:
                   <div className="border border-neutral-800 rounded-lg p-4 bg-neutral-900">
                     <div className="flex items-start gap-3">
                       <div className="w-8 h-8 bg-yellow-500/10 rounded-lg flex items-center justify-center flex-shrink-0 mt-0.5">
-                        <AlertCircle className="w-4 h-4 text-yellow-500" />
+                        <WarningCircle size={16} className="text-yellow-500" />
                       </div>
                       <div>
                         <h4 className="font-medium mb-1 text-sm">
@@ -1500,7 +2083,7 @@ Provide a professional summary highlighting:
                   <div className="border border-neutral-800 rounded-lg p-4 bg-neutral-900">
                     <div className="flex items-start gap-3">
                       <div className="w-8 h-8 bg-red-500/10 rounded-lg flex items-center justify-center flex-shrink-0 mt-0.5">
-                        <AlertCircle className="w-4 h-4 text-red-500" />
+                        <WarningCircle size={16} className="text-red-500" />
                       </div>
                       <div>
                         <h4 className="font-medium mb-1 text-sm">
@@ -1523,7 +2106,7 @@ Provide a professional summary highlighting:
                   <div className="border border-neutral-800 rounded-lg p-4 bg-neutral-900">
                     <div className="flex items-start gap-3">
                       <div className="w-8 h-8 bg-blue-500/10 rounded-lg flex items-center justify-center flex-shrink-0 mt-0.5">
-                        <TrendingUp className="w-4 h-4 text-blue-500" />
+                        <TrendUp size={16} className="text-blue-500" />
                       </div>
                       <div>
                         <h4 className="font-medium mb-1 text-sm">
@@ -1545,7 +2128,7 @@ Provide a professional summary highlighting:
                   <div className="border border-neutral-800 rounded-lg p-4 bg-neutral-900">
                     <div className="flex items-start gap-3">
                       <div className="w-8 h-8 bg-green-500/10 rounded-lg flex items-center justify-center flex-shrink-0 mt-0.5">
-                        <Target className="w-4 h-4 text-green-500" />
+                        <Target size={16} className="text-green-500" />
                       </div>
                       <div>
                         <h4 className="font-medium mb-1 text-sm">
@@ -1568,7 +2151,7 @@ Provide a professional summary highlighting:
                   <div className="border border-neutral-800 rounded-lg p-4 bg-neutral-900">
                     <div className="flex items-start gap-3">
                       <div className="w-8 h-8 bg-red-500/10 rounded-lg flex items-center justify-center flex-shrink-0 mt-0.5">
-                        <AlertCircle className="w-4 h-4 text-red-500" />
+                        <WarningCircle size={16} className="text-red-500" />
                       </div>
                       <div>
                         <h4 className="font-medium mb-1 text-sm">
@@ -1594,7 +2177,7 @@ Provide a professional summary highlighting:
                   <div className="border border-neutral-800 rounded-lg p-4 bg-neutral-900">
                     <div className="flex items-start gap-3">
                       <div className="w-8 h-8 bg-orange-500/10 rounded-lg flex items-center justify-center flex-shrink-0 mt-0.5">
-                        <Lightbulb className="w-4 h-4 text-orange-500" />
+                        <Lightbulb size={16} className="text-orange-500" />
                       </div>
                       <div>
                         <h4 className="font-medium mb-1 text-sm">
@@ -1617,6 +2200,9 @@ Provide a professional summary highlighting:
           )}
         </main>
       </div>
+
+      {/* Saved Analyses Modal */}
+      <SavedAnalysesModal />
     </div>
   );
 }

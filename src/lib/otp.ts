@@ -19,85 +19,80 @@ export async function createAndSendOtp(email: string) {
     html: `
 <!DOCTYPE html>
 <html lang="en">
-<head>
-  <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Verify Your Email</title>
-</head>
-<body style="margin: 0; padding: 0; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif; background-color: #0A0A0A;">
-  <table role="presentation" style="width: 100%; border-collapse: collapse; background-color: #0A0A0A;">
-    <tr>
-      <td align="center" style="padding: 40px 20px;">
-        <table role="presentation" style="max-width: 600px; width: 100%; border-collapse: collapse; background-color: #1A1A1A; border-radius: 12px; overflow: hidden; box-shadow: 0 4px 6px rgba(0, 0, 0, 0.3);">
-          <!-- Header -->
-          <tr>
-            <td style="padding: 40px 40px 20px; text-align: center; background: linear-gradient(135deg, #1A1A1A 0%, #2A2A2A 100%);">
-              <h1 style="margin: 0; color: #FFFFFF; font-size: 28px; font-weight: 700; letter-spacing: -0.5px;">
-                Verify Your Email
-              </h1>
-            </td>
-          </tr>
-          
-          <!-- Content -->
-          <tr>
-            <td style="padding: 20px 40px;">
-              <p style="margin: 0 0 20px; color: #A0A0A0; font-size: 16px; line-height: 1.6;">
-                Use the following code to complete your verification. This code will expire in <strong style="color: #FFFFFF;">5 minutes</strong>.
-              </p>
-            </td>
-          </tr>
-          
-          <!-- OTP Code Box -->
-          <tr>
-            <td style="padding: 0 40px 30px;">
-              <table role="presentation" style="width: 100%; border-collapse: collapse;">
-                <tr>
-                  <td align="center">
-                    <div style="display: inline-block; background: linear-gradient(135deg, #2A2A2A 0%, #1A1A1A 100%); border: 2px solid #3A3A3A; border-radius: 12px; padding: 24px 48px;">
-                      <p style="margin: 0 0 8px; color: #808080; font-size: 12px; text-transform: uppercase; letter-spacing: 1px; font-weight: 600;">
-                        Your Verification Code
-                      </p>
-                      <p style="margin: 0; color: #FFFFFF; font-size: 36px; font-weight: 700; letter-spacing: 8px; font-family: 'Courier New', monospace;">
-                        ${code}
-                      </p>
-                    </div>
-                  </td>
-                </tr>
-              </table>
-            </td>
-          </tr>
-          
-          <!-- Warning -->
-          <tr>
-            <td style="padding: 0 40px 30px;">
-              <table role="presentation" style="width: 100%; border-collapse: collapse; background-color: #2A1A1A; border-left: 4px solid #DC2626; border-radius: 8px;">
-                <tr>
-                  <td style="padding: 16px 20px;">
-                    <p style="margin: 0; color: #FCA5A5; font-size: 14px; line-height: 1.5;">
-                      <strong style="color: #EF4444;">Security Notice:</strong> If you didn't request this code, please ignore this email or contact support if you're concerned about your account security.
-                    </p>
-                  </td>
-                </tr>
-              </table>
-            </td>
-          </tr>
-          
-          <!-- Footer -->
-          <tr>
-            <td style="padding: 20px 40px 40px; text-align: center; border-top: 1px solid #2A2A2A;">
-              <p style="margin: 0; color: #606060; font-size: 13px; line-height: 1.6;">
-                This code was sent to you as part of our security verification process.
-              </p>
-              <p style="margin: 8px 0 0; color: #404040; font-size: 12px;">
-                © ${new Date().getFullYear()} DataLens AI. All rights reserved.
-              </p>
-            </td>
-          </tr>
-        </table>
-      </td>
-    </tr>
-  </table>
-</body>
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Verify Your Email - LenslyAI</title>
+  </head>
+  <body
+    style="margin:0; padding:0; font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif; background-color:#f9f9f9; color:#111;"
+  >
+    <!-- Banner -->
+    <table
+      width="100%"
+      role="presentation"
+      style="border-collapse:collapse; background-color:#111; color:#fff;"
+    >
+      <tr>
+        <td align="center" style="padding:24px 0;">
+          <h1 style="margin:0; font-size:20px; letter-spacing:0.5px;">LenslyAI</h1>
+        </td>
+      </tr>
+    </table>
+
+    <!-- Content -->
+    <table
+      width="100%"
+      role="presentation"
+      style="max-width:600px; margin:40px auto; background-color:#fff; border-radius:8px; padding:40px;"
+    >
+      <tr>
+        <td>
+          <h2 style="margin-top:0; font-size:22px; color:#111;">
+            Verify your email
+          </h2>
+
+          <p style="font-size:15px; line-height:1.6; color:#444;">
+            Thanks for signing up with <strong>LenslyAI</strong>!  
+            To complete your registration and start using your account, please
+            verify your email address using the code below.
+          </p>
+
+          <p style="font-size:15px; line-height:1.6; color:#444;">
+            Enter this code on the verification screen in the app or website.  
+            It’s valid for <strong>5 minutes</strong>, so be sure to use it soon.
+          </p>
+
+          <p
+            style="font-family:'Courier New',monospace; font-size:32px; font-weight:700; letter-spacing:6px; text-align:center; margin:32px 0; color:#111;"
+          >
+            ${code}
+          </p>
+
+          <p style="font-size:15px; line-height:1.6; color:#444;">
+            If the code expires, you can always request a new one from the
+            login or sign-up screen. Once verified, you’ll be ready to explore
+            everything LenslyAI has to offer.
+          </p>
+
+          <p
+            style="font-size:14px; color:#666; border-left:3px solid #e53e3e; padding-left:12px; margin-top:24px;"
+          >
+            <strong>Security notice:</strong> If you didn’t request this code,
+            please ignore this email. Your account will remain secure.
+          </p>
+
+          <p
+            style="font-size:13px; color:#999; margin-top:32px; text-align:center;"
+          >
+            This message was sent by LenslyAI to verify your identity.
+            <br />
+            © ${new Date().getFullYear()} LenslyAI. All rights reserved.
+          </p>
+        </td>
+      </tr>
+    </table>
+  </body>
 </html>
 `,
   });

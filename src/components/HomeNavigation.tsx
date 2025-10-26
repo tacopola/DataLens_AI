@@ -13,7 +13,7 @@ export default function Nav() {
       <div className="max-w-7xl mx-auto px-4 sm:px-6 py-4 flex items-center justify-between">
         <div className="flex items-center gap-2">
           <BarChart3 className="w-5 h-5 sm:w-6 sm:h-6" />
-          <span className="text-lg sm:text-xl font-semibold">DataLens Ai</span>
+          <span className="text-lg sm:text-xl font-semibold">DataLens</span>
         </div>
 
         {/* Mobile menu button */}

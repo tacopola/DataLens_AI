@@ -1,0 +1,47 @@
+import { NextRequest, NextResponse } from "next/server";
+import { prisma } from "@/lib/prisma";
+import { auth } from "@/lib/auth";
+
+export async function GET(
+  request: NextRequest,
+  { params }: { params: { id: string } }
+) {
+  try {
+    const session = await auth();
+
+    if (!session?.user?.id) {
+      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+    }
+
+    const { id } = params;
+
+    if (!id) {
+      return NextResponse.json(
+        { error: "Analysis ID is required" },
+        { status: 400 }
+      );
+    }
+
+    const analysis = await prisma.analysis.findFirst({
+      where: {
+        id: id,
+        userId: session.user.id,
+      },
+    });
+
+    if (!analysis) {
+      return NextResponse.json(
+        { error: "Analysis not found" },
+        { status: 404 }
+      );
+    }
+
+    return NextResponse.json({ analysis });
+  } catch (error) {
+    console.error("Load analysis error:", error);
+    return NextResponse.json(
+      { error: "Failed to load analysis" },
+      { status: 500 }
+    );
+  }
+}

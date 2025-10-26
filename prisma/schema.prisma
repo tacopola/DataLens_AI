@@ -15,6 +15,7 @@ model User {
   image         String?
   password      String?    
   accounts      Account[]
+  analyses      Analysis[]
   sessions      Session[]
   otpVerified   Boolean  @default(false) 
   createdAt     DateTime  @default(now())
@@ -64,4 +65,15 @@ model Otp {
   code       String
   expiresAt DateTime
   createdAt DateTime @default(now())
+}
+
+model Analysis {
+  id          String   @id @default(cuid())
+  name        String
+  description String?
+  data        Json     
+  userId      String
+  user        User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
 }
