@@ -2,18 +2,18 @@ import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { auth } from "@/lib/auth";
 
-type Params = { id: string };
-type ContextMaybePromise = { params: Params | Promise<Params> };
-
-export async function GET(request: NextRequest, context: ContextMaybePromise) {
+export async function GET(
+  request: NextRequest,
+  context: { params: Promise<{ id: string }> } // <- match the type the build expects
+): Promise<Response> {
   try {
     const session = await auth();
     if (!session?.user?.id) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
 
-    const params = await context.params;
-    const id = params?.id;
+    // Await the params promise (works whether it's already resolved or an actual Promise)
+    const { id } = await context.params;
 
     if (!id) {
       return NextResponse.json(
