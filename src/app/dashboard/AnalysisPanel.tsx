@@ -208,9 +208,9 @@ export default function AnalysisPanel({
       setProgress(100);
 
       try {
-        // Extract the actual data structure
-        const analysisInsights = loadedAnalysis.data?.insights || null;
-        const analysisSummary = loadedAnalysis.data?.aiSummary || "";
+        // Extract the actual data structure from the saved analysis top-level fields
+        const analysisInsights = loadedAnalysis.insights || null;
+        const analysisSummary = loadedAnalysis.aiSummary || "";
 
         if (!analysisInsights) {
           throw new Error("No insights found in the loaded analysis");
@@ -228,7 +228,8 @@ export default function AnalysisPanel({
           }
         }
 
-        setData([]);
+        // Restore any saved raw data rows if available
+        setData(loadedAnalysis.data || []);
 
         setIsProcessing(false);
         setError("");
@@ -1682,19 +1683,18 @@ Provide a professional summary highlighting:
                   <div>
                     <h3 className="font-semibold">
                       {loadedAnalysis ? loadedAnalysis.name : file?.name}
+                      <p className="text-xs text-neutral-500">
+                        {file
+                          ? `${(file.size / (1024 * 1024)).toFixed(2)} MB • `
+                          : ""}
+                        {loadedAnalysis
+                          ? `${loadedAnalysis.metadata?.rows?.toLocaleString() || "0"} rows • ${loadedAnalysis.metadata?.columns ?? 0} columns`
+                          : `${data.length.toLocaleString()} rows • ${data[0] ? Object.keys(data[0]).length : 0} columns`}
+                        {loadedAnalysis && " • Loaded Analysis"}
+                      </p>
                     </h3>
-                    <p className="text-xs text-neutral-500">
-                      {file
-                        ? `${(file.size / (1024 * 1024)).toFixed(2)} MB • `
-                        : ""}
-                      {loadedAnalysis
-                        ? `${loadedAnalysis.data?.metadata.rows.toLocaleString()} rows • ${loadedAnalysis.data?.metadata.columns} columns`
-                        : `${data.length.toLocaleString()} rows • ${data[0] ? Object.keys(data[0]).length : 0} columns`}
-                      {loadedAnalysis && " • Loaded Analysis"}
-                    </p>
                   </div>
                 </div>
-
               </div>
               <div className="flex items-center gap-2 mb-2">
                 {isProcessing ? (
@@ -1784,25 +1784,21 @@ Provide a professional summary highlighting:
                 <Sparkle size={20} />
                 <h2 className="text-xl font-bold">AI-Generated Summary</h2>
               </div>
-              <p className="text-neutral-300 leading-relaxed">{aiSummary}</p>
               {insights && (
                 <div className="grid grid-cols-1 md:grid-cols-4 gap-4 pt-4 border-t border-neutral-800 mt-4">
                   <div>
                     <p className="text-xs text-neutral-500 mb-1">Total Rows</p>
                     <p className="text-2xl font-bold text-green-500">
-                      {loadedAnalysis
-                        ? loadedAnalysis.data?.metadata.rows.toLocaleString()
+                      {loadedAnalysis?.metadata?.rows
+                        ? loadedAnalysis.metadata.rows.toLocaleString()
                         : data.length.toLocaleString()}
                     </p>
                   </div>
                   <div>
                     <p className="text-xs text-neutral-500 mb-1">Columns</p>
                     <p className="text-2xl font-bold">
-                      {loadedAnalysis
-                        ? loadedAnalysis.data?.metadata.columns
-                        : data.length > 0
-                          ? Object.keys(data[0]).length
-                          : 0}
+                      {loadedAnalysis?.metadata?.columns ??
+                        (data.length > 0 ? Object.keys(data[0]).length : 0)}
                     </p>
                   </div>
                   <div>
@@ -1813,21 +1809,19 @@ Provide a professional summary highlighting:
                       className="text-2xl font-bold"
                       style={{
                         color:
-                          (loadedAnalysis
-                            ? loadedAnalysis.data?.metadata.dataQualityScore
-                            : insights.dataQuality.score) >= 80
+                          (loadedAnalysis?.metadata?.dataQualityScore ??
+                            insights.dataQuality.score) >= 80
                             ? "#10b981"
-                            : (loadedAnalysis
-                                  ? loadedAnalysis.data?.metadata
-                                      .dataQualityScore
-                                  : insights.dataQuality.score) >= 60
+                            : (loadedAnalysis?.metadata?.dataQualityScore ??
+                                  insights.dataQuality.score) >= 60
                               ? "#f59e0b"
                               : "#ef4444",
                       }}
                     >
-                      {loadedAnalysis
-                        ? loadedAnalysis.data?.metadata.dataQualityScore
-                        : insights.dataQuality.score.toFixed(0)}
+                      {(
+                        (loadedAnalysis?.metadata?.dataQualityScore ??
+                          insights.dataQuality.score) as number
+                      ).toFixed(0)}
                       /100
                     </p>
                   </div>
