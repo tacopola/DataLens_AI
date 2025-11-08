@@ -2,18 +2,18 @@ import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { auth } from "@/lib/auth";
 
-export async function GET(
-  request: NextRequest,
-  { params }: { params: { id: string } }
-) {
+type Params = { id: string };
+type ContextMaybePromise = { params: Params | Promise<Params> };
+
+export async function GET(request: NextRequest, context: ContextMaybePromise) {
   try {
     const session = await auth();
-
     if (!session?.user?.id) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
 
-    const { id } = params;
+    const params = await context.params;
+    const id = params?.id;
 
     if (!id) {
       return NextResponse.json(
@@ -23,10 +23,7 @@ export async function GET(
     }
 
     const analysis = await prisma.analysis.findFirst({
-      where: {
-        id: id,
-        userId: session.user.id,
-      },
+      where: { id, userId: session.user.id },
     });
 
     if (!analysis) {
